@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Доходы квартир</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm host earnings app — money first, no noise
+   IDEA: the host's earnings screen: one big profit number, the year's bars beside it
+   PICTURE: 12-month column chart of income vs expenses, clickable to pick a month
+   COLOUR and TYPE: white / near-black ink, coral for income & actions, blue Booking, green walk-ins; Manrope 800 figures
+   LAYOUT: sticky top bar with tabs + filters; hero (profit + chart), KPI row, breakdown cards; one column on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#141414);--bg2:light-dark(#f6f6f6,#1e1e1e);--ink:light-dark(#222,#f1f1f1);--mut:light-dark(#6b6b6b,#a5a5a5);--line:light-dark(#e7e7e7,#2f2f2f);--acc:light-dark(#e0484f,#ff6c71);--air:light-dark(#e0484f,#ff6c71);--bk:light-dark(#2f5fd0,#7ea5ff);--st:light-dark(#1d9a62,#4fd395);--exp:light-dark(#c9c9c9,#555);--p4:light-dark(#8e44ad,#c39bff);--p5:light-dark(#d9822b,#ffb366);--p6:light-dark(#138a9e,#5fd4e6);--p7:light-dark(#6d6d6d,#b0b0b0);--neg:light-dark(#c0392b,#ff7d6e);--pos:light-dark(#1d9a62,#4fd395)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Manrope,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,16px)}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.row1{display:flex;align-items:center;gap:12px;min-height:64px;flex-wrap:wrap;padding-top:6px}
+.logo{font-weight:800;font-size:18px;display:flex;align-items:center;gap:10px;margin-right:auto}
+.logo svg{width:30px;height:30px}
+nav{display:flex;gap:4px;overflow-x:auto;padding:2px}
+nav a{padding:0 16px;border-radius:999px;color:var(--mut);text-decoration:none;font-weight:700;white-space:nowrap;min-height:44px;display:flex;align-items:center}
+nav a:hover{color:var(--ink)}nav a.on{background:var(--ink);color:var(--bg)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 12px;align-items:center}
+select,input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:9px 12px;min-height:44px;max-width:100%}
+select:focus-visible,input:focus-visible,textarea:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.btn{font:inherit;font-weight:700;border-radius:12px;min-height:44px;padding:0 18px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--ink)}.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}.btn.del{color:var(--neg)}
+.btn:disabled{opacity:.45;cursor:default}
+main{padding:24px 0 80px}
+.note{background:var(--bg2);border-radius:14px;padding:12px 16px;color:var(--mut);margin-bottom:16px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:clamp(20px,4vw,48px);align-items:end}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.lbl{color:var(--mut);font-weight:600}
+.big{font-size:clamp(42px,7vw,68px);font-weight:800;line-height:1.02;letter-spacing:-.02em;margin:6px 0;white-space:nowrap}
+.sub{font-size:18px;font-weight:600}
+.pos{color:var(--pos)}.neg{color:var(--neg)}
+.chart{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(3px,1vw,10px);align-items:end;height:250px}
+.col{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:stretch;height:100%;border-radius:10px;padding:4px 2px 0}
+.col:hover,.col.on{background:var(--bg2)}.col:focus-visible{outline:2px solid var(--acc)}
+.bars{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+.bars i{display:block;width:42%;max-width:16px;border-radius:5px 5px 2px 2px;min-height:2px;transition:height .4s}
+.bars .bi{background:var(--acc)}.bars .be{background:var(--exp)}
+.col small{text-align:center;font-size:13px;color:var(--mut);padding:4px 0}
+.col.on small{color:var(--ink);font-weight:700}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--mut);margin-top:8px;flex-wrap:wrap}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:12px;margin:28px 0 8px}
+.kpi{background:var(--bg2);border-radius:16px;padding:14px 16px}
+.kpi b{display:block;font-size:24px;font-weight:800;white-space:nowrap;line-height:1.3}
+.kpi span{color:var(--mut);font-size:14px}.kpi em{display:block;font-style:normal;font-size:14px;color:var(--mut);white-space:nowrap}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:20px}
+.card{border:1px solid var(--line);border-radius:20px;padding:20px;margin-top:20px}
+.grid2 .card{margin-top:0}.gwrap{margin-top:20px}
+h2{font-size:20px;line-height:1.2;margin:0 0 14px}
+.hbar{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.hbar:last-child{border:0}
+.track{height:10px;background:var(--bg2);border-radius:6px;overflow:hidden}.track i{display:block;height:100%;border-radius:6px}
+.hbar .v{text-align:right;white-space:nowrap;font-weight:700}.hbar .v small{display:block;font-weight:500;color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:13px;color:var(--mut);font-weight:600}
+.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--bg2)}
+.pill{--c:var(--mut);display:inline-flex;align-items:center;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;background:color-mix(in srgb,var(--c) 15%,transparent);color:var(--c);white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.chips{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.chip{background:var(--bg2);border-radius:12px;padding:8px 14px}.chip b{font-weight:800;white-space:nowrap}.chip span{color:var(--mut);font-size:14px;margin-right:6px}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-bottom:16px}
+.toolbar h1{font-size:clamp(28px,4vw,40px);line-height:1.05;margin:0}
+.empty{text-align:center;color:var(--mut);padding:40px 10px}
+.up{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}.up:last-child{border:0}
+.up .d{font-weight:800;white-space:nowrap}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow-y:auto;padding:5vh 12px}
+.ov.on{display:flex}
+.dlg{background:var(--bg);border-radius:22px;width:min(560px,100%);padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.dlg h3{font-size:22px;margin:0 0 16px}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.f label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;color:var(--mut)}
+.f .w{grid-column:1/-1}
+.seg{display:flex;flex-wrap:wrap;background:var(--bg2);border-radius:12px;padding:3px;gap:3px}
+.seg label{flex:1 1 30%;margin:0}.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:10px;font-weight:700;color:var(--mut);cursor:pointer;font-size:15px}
+.seg input:checked+span{background:var(--bg);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.seg input:focus-visible+span{outline:2px solid var(--acc)}
+.hint{font-size:13px;color:var(--mut);font-weight:500}
+.prev{background:var(--bg2);border-radius:14px;padding:12px 14px;margin-top:14px;font-size:15px}
+.prev b{font-size:20px}
+.err{color:var(--neg);font-size:14px;min-height:20px;margin-top:8px}
+.acts{display:flex;gap:10px;justify-content:space-between;margin-top:12px;flex-wrap:wrap}.acts div{display:flex;gap:10px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:30;display:none;max-width:90vw}
+.aptrow{display:flex;gap:8px;margin-bottom:8px}.aptrow input{flex:1}
+.scroll{overflow-x:auto}
+.cal{display:grid;min-width:max-content;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.cal>div,.cal>button{min-height:40px}
+.ch{font-size:12px;color:var(--mut);text-align:center;padding:6px 0;border-bottom:1px solid var(--line);line-height:1.2}
+.ch.we{background:var(--bg2)}.ch.td{color:var(--acc);font-weight:800}
+.cn{position:sticky;left:0;z-index:2;background:var(--bg);padding:10px 12px;font-weight:700;border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-size:14px;display:flex;align-items:center}
+.cc{all:unset;border-bottom:1px solid var(--line);border-left:1px solid color-mix(in srgb,var(--line) 60%,transparent);cursor:pointer}
+.cc.we{background:var(--bg2)}.cc.td{background:color-mix(in srgb,var(--acc) 8%,transparent)}.cc:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}.cc:focus-visible{outline:2px solid var(--acc)}
+.cb{all:unset;z-index:1;margin:5px 2px;border-radius:8px;background:var(--c);color:#fff;font-size:12px;font-weight:700;padding:0 8px;display:flex;align-items:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;cursor:pointer;min-height:30px}
+.cb.cf{outline:3px solid var(--neg);outline-offset:-1px}.cb:focus-visible{outline:3px solid var(--ink)}
+.mnav{display:flex;align-items:center;gap:8px}.mnav b{min-width:9em;text-align:center;font-size:18px}
+.acc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.acc .kpi b{font-size:26px}
+.be{padding:10px 0;border-bottom:1px solid var(--line)}.be:last-child{border:0}
+.be .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.chk{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;color:var(--ink)!important;min-height:44px}
+.chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
+.warn{color:var(--neg);font-weight:700}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}.f{grid-template-columns:minmax(0,1fr)}.chart{height:200px}.col small{font-size:11px}.hbar{grid-template-columns:minmax(0,6em) minmax(0,1fr) auto}}
+@media(prefers-reduced-motion:reduce){.bars i{transition:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+<header><div class="wrap">
+ <div class="row1">
+  <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><path d="M8 16.5 16 9l8 7.5V24a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#fff"/></svg>Мои квартиры</div>
+  <nav id="tabs"><a href="#obzor" data-t="obzor">Обзор</a><a href="#kalendar" data-t="kalendar">Календарь</a><a href="#dohody" data-t="dohody">Доходы</a><a href="#rashody" data-t="rashody">Расходы</a><a href="#scheta" data-t="scheta">Счета</a><a href="#kursy" data-t="kursy">Курсы</a><a href="#nastroyki" data-t="nastroyki">Настройки</a></nav>
+ </div>
+ <div class="filters" id="filters"></div>
+</div></header>
+<main class="wrap"><div id="msg"></div><div id="view"><p class="empty">Загрузка…</p></div></main>
+<div class="ov" id="ov"><div class="dlg" role="dialog" aria-modal="true" id="dlg"></div></div>
+<div class="toast" id="toast" role="status"></div>
+<script src="turso-shim.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const MON=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+const MONF=['январь','февраль','март','апрель','май','июнь','июль','август','сентябрь','октябрь','ноябрь','декабрь'];
+const COLS=['var(--air)','var(--bk)','var(--st)','var(--p4)','var(--p5)','var(--p6)','var(--p7)'];
+const CATS=['Аренда','Коммуналка','Интернет','Уборка и стирка','Расходники','Ремонт и мебель','Прочее'];const cats=()=>S.settings.categories;
+const DEFP=[{id:'airbnb',name:'Airbnb',fee:4,later:false,acc:'payoneer'},{id:'booking',name:'Booking',fee:15,later:true,acc:'cashusd'},{id:'street',name:'С улицы',fee:0,later:false,acc:'cashusd'}];
+const DEFA=[{id:'payoneer',name:'Payoneer',cur:'USD',open:0},{id:'visa',name:'Visa карта',cur:'USD',open:0},{id:'cashusd',name:'Наличные $',cur:'USD',open:0},{id:'cashuzs',name:'Наличные сум',cur:'UZS',open:0}];
+const DEF={apartments:[{id:'a1',name:'Квартира 1'},{id:'a2',name:'Квартира 2'},{id:'a3',name:'Квартира 3'},{id:'a4',name:'Квартира 4'}],platforms:DEFP,categories:CATS,accounts:DEFA};
+const norm=d=>{const s={...DEF,...(d||{})};if(!Array.isArray(s.platforms)||!s.platforms.length)s.platforms=[{...DEFP[0],fee:+(d?.payoneerPct??4)},{...DEFP[1],fee:+(d?.bookingPct??15)},DEFP[2]];if(!Array.isArray(s.categories)||!s.categories.length)s.categories=CATS;if(!Array.isArray(s.accounts))s.accounts=DEFA;s.platforms=s.platforms.map(x=>{const d=DEFP.find(y=>y.id===x.id);return{...x,later:x.later??(d?d.later:false),acc:x.acc??(d?d.acc:'')}});return s};
+const S={settings:DEF,bookings:[],expenses:[],rates:[],transfers:[],calM:null,got:{},canWrite:true,tab:'obzor',period:null,apt:'all',plat:'all',cat:'all',q:'',draft:null,dirty:false};
+let db=null;
+const store={get(k){try{return localStorage.getItem('rent.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('rent.'+k,v)}catch(e){}}};
+for(const k of ['period','apt','plat'])S[k]=store.get(k)||S[k];
+
+const pad=n=>String(n).padStart(2,'0');const now=new Date();
+const TODAY=now.getFullYear()+'-'+pad(now.getMonth()+1)+'-'+pad(now.getDate());const CURM=TODAY.slice(0,7);
+const P=s=>{const[y,m,d]=String(s).split('-').map(Number);return Date.UTC(y,m-1,d)};
+const addD=(s,n)=>new Date(P(s)+n*864e5).toISOString().slice(0,10);
+const nightsOf=b=>(b.checkIn&&b.checkOut)?Math.max(0,Math.round((P(b.checkOut)-P(b.checkIn))/864e5)):0;
+const dim=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m,0)).getUTCDate()};
+const shiftM=(ym,k)=>{let[y,m]=ym.split('-').map(Number);m+=k;while(m<1){m+=12;y--}while(m>12){m-=12;y++}return y+'-'+pad(m)};
+const mLabel=ym=>MONF[+ym.slice(5)-1]+' '+ym.slice(0,4);
+const dd=s=>s?s.slice(8)+'.'+s.slice(5,7):'';
+const usd=n=>{const a=Math.abs(n||0);return(n<-.004?'−':'')+'$'+a.toLocaleString('ru-RU',{maximumFractionDigits:a>=1000?0:2})};
+const uzs=n=>(n<-.5?'−':'')+Math.round(Math.abs(n||0)).toLocaleString('ru-RU')+' сум';
+const orig=(a,c)=>c==='UZS'?uzs(+a):usd(+a);
+const pct=x=>Math.round(x*100)+'%';
+const aptName=id=>(S.settings.apartments.find(a=>a.id===id)||{}).name||(id?'Удалённая квартира':'Общие расходы');
+const plat=id=>{const L=S.settings.platforms,i=L.findIndex(x=>x.id===id);return i<0?{id,name:'Удалённая площадка',fee:0,c:'var(--mut)'}:{...L[i],c:COLS[i%COLS.length]}};
+const pill=p=>{const x=plat(p);return`<span class="pill" style="--c:${x.c}">${esc(x.name)}</span>`};
+const rateOn=ds=>{const R=S.rates;if(!R.length)return 0;let r=R[0].rate;for(const x of R){if(x.date<=ds)r=x.rate;else break}return +r||0};
+
+const calc=b=>{const n=nightsOf(b),amt=+b.amount||0,r=+b.rate||rateOn(b.checkIn);const g=b.currency==='UZS'?(r?amt/r:0):amt;const fee=g*(+b.feePct||0)/100,net=g-fee;return{n,g,fee,net,netU:net*r}};
+const calcE=e=>{const a=+e.amount||0,r=+e.rate||rateOn(e.date);return e.currency==='UZS'?{u:r?a/r:0,z:a}:{u:a,z:a*r}};
+const per=()=>S.period||'m:'+CURM;
+const inP=(ds,p)=>!!ds&&(p==='all'||(p[0]==='y'?ds.slice(0,4)===p.slice(2):ds.slice(0,7)===p.slice(2)));
+const aptOk=a=>S.apt==='all'||a===S.apt;
+const platOk=p=>S.plat==='all'||p===S.plat;
+function share(b,p){const c=calc(b);const o={n:0,net:0,netU:0,fee:0,g:0,all:c};if(!c.n)return o;let d=b.checkIn;for(let i=0;i<c.n;i++){if(inP(d,p)){o.n++;o.net+=c.net/c.n;o.netU+=c.netU/c.n;o.fee+=c.fee/c.n;o.g+=c.g/c.n}d=addD(d,1)}return o}
+const monthsOf=b=>{const m={};let d=b.checkIn;for(let i=0;i<nightsOf(b);i++){const k=d.slice(0,7);m[k]=(m[k]||0)+1;d=addD(d,1)}return m};
+function span(){let mn=CURM,mx=CURM;for(const b of S.bookings){if(b.checkIn&&b.checkIn.slice(0,7)<mn)mn=b.checkIn.slice(0,7);if(b.checkOut&&addD(b.checkOut,-1).slice(0,7)>mx)mx=addD(b.checkOut,-1).slice(0,7)}for(const e of S.expenses){if(e.date&&e.date.slice(0,7)<mn)mn=e.date.slice(0,7)}return[mn,mx]}
+function pDays(p){if(p[0]==='m')return dim(p.slice(2));const[mn,mx]=span();let t=0;for(let k=mn;k<=mx;k=shiftM(k,1))if(p==='all'||k.startsWith(p.slice(2)))t+=dim(k);return t||1}
+
+function agg(p){
+ const Z=()=>({inc:0,incU:0,g:0,fee:0,n:0,cnt:0,exp:0,expU:0});const r={...Z(),plat:{},apt:{},cat:{}};
+ const A=(o,k)=>o[k]||(o[k]=Z());
+ for(const b of S.bookings){if(!aptOk(b.apt)||!platOk(b.platform))continue;const c=calc(b);if(!c.n)continue;
+  if(inP(b.checkIn,p))for(const o of[r,A(r.plat,b.platform),A(r.apt,b.apt)])o.cnt++;
+  let d=b.checkIn;for(let i=0;i<c.n;i++){if(inP(d,p))for(const o of[r,A(r.plat,b.platform),A(r.apt,b.apt)]){o.inc+=c.net/c.n;o.incU+=c.netU/c.n;o.g+=c.g/c.n;o.fee+=c.fee/c.n;o.n++}d=addD(d,1)}}
+ if(S.plat==='all')for(const e of S.expenses){if(S.apt!=='all'&&e.apt!==S.apt)continue;if(!inP(e.date,p))continue;const c=calcE(e);
+  for(const o of[r,A(r.apt,e.apt||''),A(r.cat,e.category||'Прочее')]){o.exp+=c.u;o.expU+=c.z}}
+ return r}
+
+function periods(){const ms=new Set([CURM]);const ys=new Set([CURM.slice(0,4)]);
+ for(const b of S.bookings)if(b.checkIn){ms.add(b.checkIn.slice(0,7));ys.add(b.checkIn.slice(0,4))}
+ for(const e of S.expenses)if(e.date){ms.add(e.date.slice(0,7));ys.add(e.date.slice(0,4))}
+ return{ms:[...ms].sort().reverse(),ys:[...ys].sort().reverse()}}
+
+function renderFilters(){
+ if(S.tab==='nastroyki'||S.tab==='kursy'){$('#filters').innerHTML='';return}
+ if(S.tab==='scheta'||S.tab==='kalendar'){$('#filters').innerHTML=`<select id="fA" aria-label="Квартира"><option value="all">Все квартиры</option>${S.settings.apartments.map(a=>`<option value="${esc(a.id)}"${S.apt===a.id?' selected':''}>${esc(a.name||'Без названия')}</option>`).join('')}</select>`+(S.tab==='kalendar'?`<select id="fL" aria-label="Площадка"><option value="all">Все площадки</option>${S.settings.platforms.map(x=>`<option value="${esc(x.id)}"${S.plat===x.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'');return}
+ const{ms,ys}=periods();const p=per();
+ let h=`<select id="fP" aria-label="Период"><option value="all"${p==='all'?' selected':''}>За всё время</option>`;
+ h+=ys.map(y=>`<option value="y:${y}"${p==='y:'+y?' selected':''}>${y} год</option>`).join('');
+ h+=ms.map(m=>`<option value="m:${m}"${p==='m:'+m?' selected':''}>${mLabel(m)}</option>`).join('')+'</select>';
+ h+=`<select id="fA" aria-label="Квартира"><option value="all">Все квартиры</option>${S.settings.apartments.map(a=>`<option value="${esc(a.id)}"${S.apt===a.id?' selected':''}>${esc(a.name||'Без названия')}</option>`).join('')}</select>`;
+ if(S.tab!=='rashody')h+=`<select id="fL" aria-label="Площадка"><option value="all">Все площадки</option>${S.settings.platforms.map(x=>`<option value="${esc(x.id)}"${S.plat===x.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+ else h+=`<select id="fC" aria-label="Категория"><option value="all">Все категории</option>${[...new Set([...cats(),...S.expenses.map(e=>e.category).filter(Boolean)])].map(c=>`<option${S.cat===c?' selected':''}>${esc(c)}</option>`).join('')}</select>`;
+ if(S.tab==='dohody')h+=`<input id="fQ" type="search" placeholder="Поиск по гостю или заметке" value="${esc(S.q)}" aria-label="Поиск">`;
+ $('#filters').innerHTML=h;
+ if(S.apt!=='all'&&!S.settings.apartments.some(a=>a.id===S.apt)){S.apt='all'}
+ if(S.plat!=='all'&&!S.settings.platforms.some(x=>x.id===S.plat)){S.plat='all'}
+}
+
+function rOverview(){
+ const p=per(),a=agg(p),prof=a.inc-a.exp,profU=a.incU-a.expU;
+ const pl=p==='all'?'за всё время':p[0]==='y'?'за '+p.slice(2)+' год':'за '+mLabel(p.slice(2));
+ let cmp='';if(p!=='all'){const pp=p[0]==='m'?'m:'+shiftM(p.slice(2),-1):'y:'+(+p.slice(2)-1);const b=agg(pp);if(b.inc||b.exp){const d=prof-(b.inc-b.exp);cmp=`<div class="${d>=0?'pos':'neg'}" style="font-weight:700">${d>=0?'↑':'↓'} ${usd(Math.abs(d))} к ${p[0]==='m'?'прошлому месяцу':'прошлому году'}</div>`}}
+ const aptN=S.apt==='all'?Math.max(1,S.settings.apartments.length):1;const days=pDays(p);
+ const end=p[0]==='m'?p.slice(2):p[0]==='y'?(p.slice(2)===CURM.slice(0,4)?CURM:p.slice(2)+'-12'):span()[1];
+ const months=Array.from({length:12},(_,i)=>shiftM(end,i-11));
+ const md=months.map(m=>{const x=agg('m:'+m);return{m,i:x.inc,e:x.exp}});
+ const mx=Math.max(1,...md.map(x=>Math.max(x.i,x.e)));
+ const chart=`<div class="chart" role="list">${md.map(x=>`<button class="col${p==='m:'+x.m?' on':''}" data-m="${x.m}" role="listitem" title="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}, прибыль ${usd(x.i-x.e)}" aria-label="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}"><div class="bars"><i class="bi" style="height:${x.i/mx*100}%"></i>${S.plat==='all'?`<i class="be" style="height:${x.e/mx*100}%"></i>`:''}</div><small>${MON[+x.m.slice(5)-1]}</small></button>`).join('')}</div>
+  <div class="legend"><span><i style="background:var(--acc)"></i>Доход чистыми</span>${S.plat==='all'?'<span><i style="background:var(--exp)"></i>Расходы</span>':''}<span>Нажмите на месяц, чтобы открыть его</span></div>`;
+ let h=`<section class="hero"><div><div class="lbl">${S.plat==='all'?'Чистая прибыль':'Доход чистыми'} ${pl}</div><div class="big ${prof<0?'neg':''}">${usd(prof)}</div><div class="sub">${uzs(profU)}</div>${cmp}
+  ${S.plat!=='all'?`<p class="hint">Выбрана площадка ${esc(plat(S.plat).name)}: расходы не делятся по площадкам, поэтому здесь только доход.</p>`:''}</div><div>${chart}</div></section>`;
+ h+=`<div class="kpis">
+  <div class="kpi"><span>Доход чистыми</span><b>${usd(a.inc)}</b><em>${uzs(a.incU)}</em></div>
+  ${S.plat==='all'?`<div class="kpi"><span>Расходы</span><b>${usd(a.exp)}</b><em>${uzs(a.expU)}</em></div>`:''}
+  <div class="kpi"><span>Загрузка</span><b>${pct(a.n/(days*aptN))}</b><em>${a.n} из ${days*aptN} ночей</em></div>
+  <div class="kpi"><span>Средняя цена ночи</span><b>${a.n?usd(a.g/a.n):'—'}</b><em>до комиссий</em></div>
+  <div class="kpi"><span>Бронирований</span><b>${a.cnt}</b><em>заезды в периоде</em></div>
+  <div class="kpi"><span>Комиссии</span><b>${usd(a.fee)}</b><em>все площадки</em></div></div>`;
+ const tot=Math.max(1e-9,a.inc);
+ const pids=[...new Set([...S.settings.platforms.map(x=>x.id),...Object.keys(a.plat)])].filter(platOk);
+ const plats=pids.map(k=>{const P=plat(k),x=a.plat[k]||{inc:0,n:0,g:0,fee:0,cnt:0};return`<div class="hbar"><div><span class="dot" style="background:${P.c}"></span><b>${esc(P.name)}</b></div><div class="track"><i style="width:${x.inc/tot*100}%;background:${P.c}"></i></div><div class="v">${usd(x.inc)}<small>${x.n} ноч. · ${x.n?usd(x.g/x.n):'—'}/ночь · комиссия ${usd(x.fee)}</small></div></div>`}).join('');
+ const rows=S.settings.apartments.filter(x=>aptOk(x.id)).map(x=>({id:x.id,name:x.name,...(a.apt[x.id]||{inc:0,exp:0,n:0,incU:0,expU:0})}));
+ if(S.apt==='all'&&a.apt['']?.exp)rows.push({id:'',name:'Общие расходы',...a.apt['']});
+ const aptT=`<div class="scroll"><table class="stack"><thead><tr><th>Квартира</th><th class="n">Ночей</th><th class="n">Загрузка</th><th class="n">Доход</th>${S.plat==='all'?'<th class="n">Расходы</th><th class="n">Прибыль</th>':''}</tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.name||'Без названия')}</b></td><td class="n">${r.id?r.n:''}</td><td class="n">${r.id?pct(r.n/days):''}</td><td class="n">${usd(r.inc)}</td>${S.plat==='all'?`<td class="n">${usd(r.exp)}</td><td class="n ${r.inc-r.exp<0?'neg':''}"><b>${usd(r.inc-r.exp)}</b></td>`:''}</tr>`).join('')}</tbody></table></div>`;
+ const cats=Object.entries(a.cat).sort((x,y)=>y[1].exp-x[1].exp);const cm=Math.max(1e-9,...cats.map(c=>c[1].exp));
+ const catH=cats.length?cats.map(([k,x])=>`<div class="hbar"><div>${esc(k)}</div><div class="track"><i style="width:${x.exp/cm*100}%;background:var(--exp)"></i></div><div class="v">${usd(x.exp)}<small>${uzs(x.expU)}</small></div></div>`).join(''):'<p class="hint">Расходов в этом периоде нет.</p>';
+ const live=S.bookings.filter(b=>aptOk(b.apt)&&b.checkIn<=TODAY&&b.checkOut>TODAY);
+ const next=S.bookings.filter(b=>aptOk(b.apt)&&b.checkIn>TODAY).sort((x,y)=>x.checkIn<y.checkIn?-1:1).slice(0,6);
+ const upRow=(b,t)=>`<div class="up"><div><b>${esc(aptName(b.apt))}</b> ${pill(b.platform)}<div class="hint">${esc(b.guest||'Гость')} · ${nightsOf(b)} ноч.</div></div><div class="d">${t}</div></div>`;
+ const upH=(live.map(b=>upRow(b,'живут до '+dd(b.checkOut)))+next.map(b=>upRow(b,dd(b.checkIn)+' – '+dd(b.checkOut))).join(''))||'<p class="hint">Будущих заездов пока нет.</p>';
+ const dt=debt().tot;
+ if(dt)h+=`<div class="note">Долг по комиссиям: <b class="neg">${usd(dt)}</b> — <a href="#scheta">посмотреть и отметить оплату</a></div>`;
+ h+=`<div class="grid2 gwrap">${breakEven(p,a)}<section class="card"><h2>По площадкам</h2>${plats}</section><section class="card"><h2>По квартирам</h2>${aptT}</section>
+  ${S.plat==='all'?`<section class="card"><h2>Расходы по категориям</h2>${catH}</section>`:''}<section class="card"><h2>Сейчас и скоро</h2>${upH}</section></div>
+  <p class="hint" style="margin-top:20px">Бронь на стыке месяцев делится пропорционально ночам: 4 ночи с 30-го по 3-е — по 2 ночи и по половине суммы в каждый месяц. Загрузка считается от числа ночей во всех выбранных квартирах.</p>`;
+ return h}
+
+function fBookings(){const p=per(),q=S.q.trim().toLowerCase();return S.bookings.filter(b=>aptOk(b.apt)&&platOk(b.platform)&&(p==='all'||share(b,p).n>0)&&(!q||(String(b.guest||'')+' '+String(b.note||'')).toLowerCase().includes(q))).sort((x,y)=>x.checkIn<y.checkIn?1:-1)}
+function rIncome(){
+ const L=fBookings(),p=per();let n=0,net=0,netU=0,fee=0;for(const b of L){const c=share(b,p);n+=c.n;net+=c.net;netU+=c.netU;fee+=c.fee}
+ let h=`<div class="toolbar"><h1>Доходы</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="csvB"${L.length?'':' disabled'}>Скопировать CSV</button>${S.canWrite?'<button class="btn pri" id="addB">+ Бронь</button>':''}</div></div>
+ <div class="chips"><div class="chip"><span>Броней</span><b>${L.length}</b></div><div class="chip"><span>Ночей в периоде</span><b>${n}</b></div><div class="chip"><span>Чистыми</span><b>${usd(net)}</b></div><div class="chip"><span>В сумах</span><b>${uzs(netU)}</b></div><div class="chip"><span>Комиссии</span><b>${usd(fee)}</b></div></div>`;
+ if(!L.length)return h+`<div class="empty">Броней за этот период нет.${S.canWrite?' Нажмите «+ Бронь», чтобы добавить.':''}</div>`;
+ h+=`<div class="scroll"><table class="stack"><thead><tr><th>Даты</th><th>Квартира</th><th>Площадка</th><th>Гость</th><th class="n">Ночей</th><th class="n">Получено</th><th class="n">Комиссия</th><th class="n">Чистыми</th></tr></thead><tbody>
+ ${L.map(b=>{const c=calc(b);return`<tr class="click" data-b="${esc(b.id)}" tabindex="0"><td><b>${dd(b.checkIn)} – ${dd(b.checkOut)}</b><div class="hint">${b.checkIn.slice(0,4)}</div></td><td>${esc(aptName(b.apt))}</td><td>${pill(b.platform)}</td><td>${esc(b.guest||'')}${b.note?`<div class="hint">${esc(b.note)}</div>`:''}</td><td class="n">${c.n}</td><td class="n">${orig(b.amount,b.currency)}</td><td class="n">${c.fee?usd(c.fee)+' <span class="hint">('+(+b.feePct)+'%)</span>':'—'}${owes(b)?'<div class="warn" style="font-size:13px">не оплачена</div>':''}</td><td class="n"><b>${usd(c.net)}</b><div class="hint">${uzs(c.netU)}${b.rate?'':' · авто-курс'}</div>${splitH(b,p)}</td></tr>`}).join('')}</tbody></table></div>
+ <p class="hint">Итоги сверху считают только ночи внутри выбранного периода. Бронь на стыке месяцев видна в обоих месяцах, с пометкой, какая часть относится к каждому.</p>`;
+ return h}
+function splitH(b,p){const m=monthsOf(b),ks=Object.keys(m);if(ks.length<2)return'';const c=calc(b);return`<div class="hint">${ks.map(k=>`${MON[+k.slice(5)-1]}: ${m[k]} ноч. · ${usd(c.net*m[k]/c.n)}`).join('<br>')}</div>`}
+
+function fExpenses(){const p=per();return S.expenses.filter(e=>(S.apt==='all'||e.apt===S.apt)&&(S.cat==='all'||e.category===S.cat)&&inP(e.date,p)).sort((x,y)=>x.date<y.date?1:-1)}
+function rExpense(){
+ const L=fExpenses();let u=0,z=0;const bc={};for(const e of L){const c=calcE(e);u+=c.u;z+=c.z;bc[e.category]=(bc[e.category]||0)+c.u}
+ let h=`<div class="toolbar"><h1>Расходы</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="csvE"${L.length?'':' disabled'}>Скопировать CSV</button>${S.canWrite?'<button class="btn pri" id="addE">+ Расход</button>':''}</div></div>
+ <div class="chips"><div class="chip"><span>Итого</span><b>${usd(u)}</b></div><div class="chip"><span>В сумах</span><b>${uzs(z)}</b></div>${Object.entries(bc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="chip"><span>${esc(k)}</span><b>${usd(v)}</b></div>`).join('')}</div>`;
+ if(!L.length)return h+`<div class="empty">Расходов за этот период нет.${S.canWrite?' Нажмите «+ Расход», чтобы добавить.':''}</div>`;
+ h+=`<div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th>Квартира</th><th>Категория</th><th>Заметка</th><th class="n">Сумма</th><th class="n">В долларах</th><th class="n">В сумах</th></tr></thead><tbody>
+ ${L.map(e=>{const c=calcE(e);return`<tr class="click" data-e="${esc(e.id)}" tabindex="0"><td><b>${dd(e.date)}.${e.date.slice(0,4)}</b></td><td>${esc(aptName(e.apt))}</td><td>${esc(e.category||'')}</td><td>${esc(e.note||'')}</td><td class="n">${orig(e.amount,e.currency)}</td><td class="n"><b>${usd(c.u)}</b></td><td class="n">${uzs(c.z)}${e.rate?'':'<div class="hint">авто-курс</div>'}</td></tr>`}).join('')}</tbody></table></div>`;
+ return h}
+
+function rSettings(){
+ if(!S.draft){S.draft=JSON.parse(JSON.stringify(S.settings));S.draft.categories=S.draft.categories.map(c=>({o:c,name:c}))}const d=S.draft,dis=S.canWrite?'':' disabled';
+ const usedA=id=>S.bookings.some(b=>b.apt===id)||S.expenses.some(e=>e.apt===id);
+ const usedP=id=>S.bookings.some(b=>b.platform===id);
+ const usedAcc=id=>S.bookings.some(b=>b.acc===id||b.feeAcc===id)||S.expenses.some(e=>e.acc===id)||S.transfers.some(t=>t.from===id||t.to===id);
+ const NO=' disabled title="Уже используется в записях — удалить нельзя, можно переименовать"';
+ return`<div class="toolbar"><h1>Настройки</h1></div><div class="grid2">
+ <section class="card"><h2>Квартиры</h2>${d.apartments.map((a,i)=>`<div class="aptrow"><input data-l="apartments" data-i="${i}" data-f="name" value="${esc(a.name)}" placeholder="Например «Чиланзар 2-к»" aria-label="Название квартиры"><button class="btn del" data-rm="apartments" data-i="${i}"${usedA(a.id)?NO:''}>Удалить</button></div>`).join('')}
+  <button class="btn" data-add="apartments"${dis}>+ Квартира</button></section>
+ <section class="card"><h2>Площадки и комиссии</h2>${d.platforms.map((x,i)=>`<div class="be"><div class="aptrow"><input data-l="platforms" data-i="${i}" data-f="name" value="${esc(x.name)}" placeholder="Например «Ostrovok»" aria-label="Название площадки"><input data-l="platforms" data-i="${i}" data-f="fee" type="number" step="0.1" min="0" value="${esc(x.fee)}" style="flex:0 0 92px" aria-label="Комиссия, %"><span class="hint" style="align-self:center">%</span><button class="btn del" data-rm="platforms" data-i="${i}"${usedP(x.id)?NO:''}>Удалить</button></div>
+  <div class="f"><label class="chk"><input type="checkbox" data-l="platforms" data-i="${i}" data-f="later"${x.later?' checked':''}> Комиссию плачу сам позже</label><label>Деньги приходят на<select data-l="platforms" data-i="${i}" data-f="acc"><option value="">—</option>${d.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===x.acc?' selected':''}>${esc(a.name||'Без названия')}</option>`).join('')}</select></label></div></div>`).join('')}
+  <button class="btn" data-add="platforms"${dis}>+ Площадка</button>
+  <p class="hint">Комиссия в % вычитается из суммы, которую вы вносите в бронь. Airbnb — 4% Payoneer с net-суммы, Booking — 15% с gross. Новый процент применяется к новым броням; у старых остаётся сохранённый, его можно поправить в самой брони.</p></section>
+ <section class="card"><h2>Счета</h2>${d.accounts.map((a,i)=>`<div class="aptrow"><input data-l="accounts" data-i="${i}" data-f="name" value="${esc(a.name)}" aria-label="Название счёта" placeholder="Например «Uzcard»"><select data-l="accounts" data-i="${i}" data-f="cur" style="flex:0 0 88px" aria-label="Валюта"${usedAcc(a.id)?' disabled':''}><option${a.cur==='USD'?' selected':''}>USD</option><option${a.cur==='UZS'?' selected':''}>UZS</option></select><input data-l="accounts" data-i="${i}" data-f="open" type="number" step="0.01" value="${esc(a.open)}" style="flex:0 0 120px" aria-label="Начальный остаток" title="Начальный остаток"><button class="btn del" data-rm="accounts" data-i="${i}"${usedAcc(a.id)?NO:''}>Удалить</button></div>`).join('')}
+  <button class="btn" data-add="accounts"${dis}>+ Счёт</button><p class="hint">Третье поле — начальный остаток: сколько денег было на счёте, когда вы начали вести учёт.</p></section>
+ <section class="card"><h2>Категории расходов</h2>${d.categories.map((c,i)=>`<div class="aptrow"><input data-l="categories" data-i="${i}" data-f="name" value="${esc(c.name)}" aria-label="Категория"><button class="btn del" data-rm="categories" data-i="${i}">Удалить</button></div>`).join('')}
+  <button class="btn" data-add="categories"${dis}>+ Категория</button>
+  <p class="hint">Переименование категории меняет её во всех старых расходах. Если удалить категорию, старые расходы её сохранят.</p></section></div>
+ <div class="acts"><span class="err" id="sErr"></span><div>${S.canWrite?`<button class="btn" id="sReset">Отменить</button><button class="btn pri" id="sSave">Сохранить</button>`:'<span class="hint">У вас доступ только для просмотра.</span>'}</div></div>`}
+
+function rRates(){
+ const L=[...S.rates].reverse(),last=S.rates[S.rates.length-1];
+ const auto=S.bookings.filter(b=>!b.rate).length+S.expenses.filter(e=>!e.rate).length;
+ let h=`<div class="toolbar"><h1>Курсы валют</h1></div>
+ <section class="hero" style="align-items:start"><div><div class="lbl">Последний курс${last?' на '+dd(last.date)+'.'+last.date.slice(0,4):''}</div><div class="big">${last?Math.round(last.rate).toLocaleString('ru-RU'):'—'}</div><div class="sub">сум за $1</div>
+  <p class="hint">Записи без своего курса (сейчас их ${auto}) считаются по курсу на дату: брони — на дату заезда, расходы — на дату расхода. Берётся последний внесённый курс на эту дату или раньше. Если курс поменяли задним числом, все суммы пересчитаются.</p></div>
+ <div class="card" style="margin:0">${S.canWrite?`<form id="rf" class="f" novalidate><label>Дата<input type="date" name="date" value="${TODAY}"></label><label>Курс, сум за $1<input type="number" name="rate" step="0.01" min="0" inputmode="decimal" placeholder="${last?esc(last.rate):'12 000'}"></label></form><div class="err" id="re"></div><button class="btn pri" id="rSave">Сохранить курс</button><p class="hint">Если на эту дату курс уже есть, он заменится.</p>`:'<p class="hint">У вас доступ только для просмотра.</p>'}</div></section>`;
+ if(!L.length)return h+'<div class="empty">Курсов пока нет. Внесите первый — и новые записи будут считаться автоматически.</div>';
+ h+=`<section class="card"><h2>История</h2><div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th class="n">Курс</th><th class="n">Изменение</th><th></th></tr></thead><tbody>${L.map((r,i)=>{const prev=L[i+1];const d=prev?r.rate-prev.rate:0;return`<tr><td><b>${dd(r.date)}.${r.date.slice(0,4)}</b></td><td class="n">${(+r.rate).toLocaleString('ru-RU')}</td><td class="n ${d>0?'neg':d<0?'pos':''}">${prev?(d>0?'+':d<0?'−':'')+Math.abs(d).toLocaleString('ru-RU'):''}</td><td class="n">${S.canWrite?`<button class="btn del" data-rd="${esc(r.id)}">Удалить</button>`:''}</td></tr>`}).join('')}</tbody></table></div></section>`;
+ return h}
+
+
+const accOf=id=>S.settings.accounts.find(a=>a.id===id);
+const money=(n,c)=>c==='UZS'?uzs(n):usd(n);
+const rateB=b=>+b.rate||rateOn(b.checkIn),rateE=e=>+e.rate||rateOn(e.date);
+const owes=b=>plat(b.platform).later&&+b.feePct>0&&!b.feePaid;
+function balances(){
+ const B={};for(const a of S.settings.accounts)B[a.id]={...a,bal:+a.open||0,miss:0};
+ const add=(id,amt,cur,r)=>{const a=B[id];if(!a||!amt)return;let v=amt;if(cur!==a.cur){if(!r){a.miss++;return}v=cur==='UZS'?amt/r:amt*r}a.bal+=v};
+ let none=0;
+ for(const b of S.bookings){if(b.acc)add(b.acc,+b.amount||0,b.currency,rateB(b));else none++;if(b.feePaid&&b.feeAcc)add(b.feeAcc,-calc(b).fee,'USD',rateB(b))}
+ for(const e of S.expenses){if(e.acc)add(e.acc,-(+e.amount||0),e.currency,rateE(e));else none++}
+ for(const t of S.transfers){if(B[t.from])B[t.from].bal-=+t.sent||0;if(B[t.to])B[t.to].bal+=+t.recv||0}
+ return{B,none}}
+function debt(){const g={};let tot=0;for(const b of S.bookings){if(!aptOk(b.apt)||!owes(b))continue;const k=b.checkOut.slice(0,7),f=calc(b).fee;(g[k]||(g[k]={sum:0,L:[]})).sum+=f;g[k].L.push(b);tot+=f}return{g,tot}}
+function breakEven(p,a){
+ if(S.plat!=='all')return'';
+ const ids=S.settings.apartments.filter(x=>aptOk(x.id));if(!ids.length)return'';
+ const cm=p[0]==='m'&&p.slice(2)===CURM;
+ const rows=ids.map(x=>{const r=a.apt[x.id]||{inc:0,exp:0,n:0};let avg=r.n?r.inc/r.n:0,src='';
+  if(!avg){let i=0,n=0;for(const b of S.bookings)if(b.apt===x.id){const c=calc(b);i+=c.net;n+=c.n}avg=n?i/n:0;src=' (средняя за всё время)'}
+  const need=avg&&r.exp?Math.ceil(r.exp/avg):0;
+  let txt,pctv=0,cls='';
+  if(!r.exp)txt='Расходов в периоде нет';
+  else if(!avg)txt='Нет броней, чтобы посчитать цену ночи';
+  else if(r.n>=need){txt=`Окупилась: сверху ${usd(r.inc-r.exp)}`;pctv=1;cls='pos'}
+  else{const left=need-r.n;pctv=r.n/need;txt=`Нужно ещё <b>${left}</b> ноч. из ${need}`;
+   if(cm){const last=CURM+'-'+pad(dim(CURM));let free=0;for(let d=TODAY;d<=last;d=addD(d,1))if(!S.bookings.some(b=>b.apt===x.id&&b.checkIn<=d&&b.checkOut>d))free++;
+    if(left>free){txt+=` — <span class="warn">свободных дней до конца месяца только ${free}</span>`}else txt+=` · свободно ${free} дн.`}}
+  return`<div class="be"><div class="top"><b>${esc(x.name)}</b><span class="${cls}">${txt}</span></div><div class="track"><i style="width:${Math.min(100,pctv*100)}%;background:${pctv>=1?'var(--pos)':'var(--acc)'}"></i></div><div class="hint">Расходы ${usd(r.exp)} · сдано ${r.n} ноч. · чистыми ${avg?usd(avg):'—'} за ночь${src}</div></div>`}).join('');
+ return`<section class="card"><h2>Окупаемость квартир</h2>${rows}<p class="hint">Сколько ночей нужно сдать по средней чистой цене ночи, чтобы покрыть расходы квартиры за период. Общие расходы без квартиры сюда не входят.</p></section>`}
+
+function rAccounts(){
+ const{B,none}=balances(),d=debt();const A=Object.values(B);
+ const tU=A.reduce((s,a)=>s+(a.cur==='USD'?a.bal:0),0),tZ=A.reduce((s,a)=>s+(a.cur==='UZS'?a.bal:0),0);
+ let h=`<div class="toolbar"><h1>Счета</h1>${S.canWrite?'<button class="btn pri" id="addT">+ Перевод</button>':''}</div>
+ <div class="acc">${A.map(a=>`<div class="kpi"><span>${esc(a.name)}</span><b class="${a.bal<0?'neg':''}">${money(a.bal,a.cur)}</b>${a.miss?`<em class="warn">${a.miss} зап. без курса</em>`:''}</div>`).join('')}</div>
+ <div class="chips" style="margin-top:12px"><div class="chip"><span>Всего в долларах</span><b>${usd(tU)}</b></div><div class="chip"><span>Всего в сумах</span><b>${uzs(tZ)}</b></div>${d.tot?`<div class="chip"><span>Долг по комиссиям</span><b class="neg">${usd(d.tot)}</b></div>`:''}</div>
+ <p class="hint">Остаток = начальный остаток (в настройках) + оплаты броней − расходы − оплаченные комиссии ± переводы. ${none?`Записей без счёта: ${none} — они в остатки не попадают; укажите счёт в самой записи.`:''}</p>`;
+ const ks=Object.keys(d.g).sort();
+ h+=`<section class="card"><h2>Долг по комиссиям</h2>${ks.length?ks.map(k=>`<div class="be"><div class="top"><b>${mLabel(k)}</b><b class="neg">${usd(d.g[k].sum)}</b></div><div class="hint">${d.g[k].L.length} брон. (по дате выезда): ${d.g[k].L.map(b=>esc(aptName(b.apt))+' '+dd(b.checkIn)+'–'+dd(b.checkOut)).join(', ')}</div>${S.canWrite?`<div class="acts" style="justify-content:flex-start"><div><select data-pa="${k}" aria-label="С какого счёта оплачено">${S.settings.accounts.map(a=>`<option value="${esc(a.id)}"${a.id==='visa'?' selected':''}>${esc(a.name)}</option>`).join('')}</select><button class="btn" data-pay="${k}">Отметить оплаченным</button></div></div>`:''}</div>`).join(''):'<p class="hint">Неоплаченных комиссий нет.</p>'}
+ <p class="hint">Сюда попадают брони площадок, где в настройках отмечено «комиссию плачу сам позже» (по умолчанию Booking).</p></section>`;
+ const T=[...S.transfers].sort((a,b)=>a.date<b.date?1:-1);
+ h+=`<section class="card"><h2>Переводы</h2>${T.length?`<div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th>Откуда</th><th>Куда</th><th class="n">Списано</th><th class="n">Зачислено</th><th>Заметка</th></tr></thead><tbody>${T.map(t=>{const f=accOf(t.from),to=accOf(t.to);return`<tr class="click" data-t="${esc(t.id)}" tabindex="0"><td><b>${dd(t.date)}.${t.date.slice(0,4)}</b></td><td>${esc(f?.name||'—')}</td><td>${esc(to?.name||'—')}</td><td class="n">${money(+t.sent,f?.cur)}</td><td class="n">${money(+t.recv,to?.cur)}</td><td>${esc(t.note||'')}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="hint">Переводов пока нет. Например, вывод с Payoneer на Visa: списано 500 $, зачислено 480 $.</p>'}</section>`;
+ return h}
+
+function rCalendar(){
+ const m=S.calM||(per()[0]==='m'?per().slice(2):CURM),n=dim(m),days=Array.from({length:n},(_,i)=>m+'-'+pad(i+1));
+ const end=addD(days[n-1],1);const aps=S.settings.apartments.filter(a=>aptOk(a.id));
+ const cf=new Set();let rows=2,body='';
+ for(const a of aps){
+  const L=S.bookings.filter(b=>b.apt===a.id&&b.checkIn<end&&b.checkOut>days[0]&&platOk(b.platform)).sort((x,y)=>x.checkIn<y.checkIn?-1:1);
+  const all=S.bookings.filter(b=>b.apt===a.id).sort((x,y)=>x.checkIn<y.checkIn?-1:1);
+  for(let i=1;i<all.length;i++)for(let j=0;j<i;j++)if(all[i].checkIn<all[j].checkOut&&all[j].checkIn<all[i].checkOut){cf.add(all[i].id);cf.add(all[j].id)}
+  const lanes=[];for(const b of L){let k=lanes.findIndex(e=>e<=b.checkIn);if(k<0){k=lanes.length;lanes.push('')}lanes[k]=b.checkOut;b._l=k}
+  const ln=Math.max(1,lanes.length),r0=rows;
+  body+=`<div class="cn" style="grid-row:${r0}/span ${ln};grid-column:1">${esc(a.name)}</div>`;
+  body+=days.map((d,i)=>{const wd=new Date(P(d)).getUTCDay();return`<button class="cc${wd===0||wd===6?' we':''}${d===TODAY?' td':''}" style="grid-row:${r0}/span ${ln};grid-column:${i+2}" data-nb="${esc(a.id)}|${d}" aria-label="${esc(a.name)}, ${dd(d)}: добавить бронь"${S.canWrite?'':' disabled'}></button>`}).join('');
+  body+=L.map(b=>{const s=b.checkIn<days[0]?1:+b.checkIn.slice(8),e=b.checkOut>days[n-1]?n+1:+b.checkOut.slice(8);const c=calc(b);
+   return`<button class="cb${cf.has(b.id)?' cf':''}" style="--c:${plat(b.platform).c};grid-row:${r0+b._l};grid-column:${s+1}/${e+1}" data-b="${esc(b.id)}" title="${esc((b.guest||'Гость')+' · '+plat(b.platform).name+' · '+dd(b.checkIn)+'–'+dd(b.checkOut)+' · '+usd(c.net))}">${b.checkIn<days[0]?'‹ ':''}${esc(b.guest||plat(b.platform).name)}${b.checkOut>days[n-1]?' ›':''}</button>`}).join('');
+  rows+=ln}
+ const head=`<div class="cn" style="grid-row:1;grid-column:1;border-bottom:1px solid var(--line)"></div>`+days.map((d,i)=>{const wd=new Date(P(d)).getUTCDay();return`<div class="ch${wd===0||wd===6?' we':''}${d===TODAY?' td':''}" style="grid-row:1;grid-column:${i+2}">${+d.slice(8)}<br>${['вс','пн','вт','ср','чт','пт','сб'][wd]}</div>`}).join('');
+ let booked=0;for(const a of aps)for(const d of days)if(S.bookings.some(b=>b.apt===a.id&&b.checkIn<=d&&b.checkOut>d))booked++;
+ const cfL=S.bookings.filter(b=>cf.has(b.id)&&aptOk(b.apt));
+ return`<div class="toolbar"><h1>Календарь</h1><div class="mnav"><button class="btn" data-cm="-1" aria-label="Предыдущий месяц">‹</button><b>${mLabel(m)}</b><button class="btn" data-cm="1" aria-label="Следующий месяц">›</button></div></div>
+ ${cfL.length?`<div class="note warn">Брони пересекаются (отмечены красной рамкой): ${cfL.map(b=>esc(aptName(b.apt))+' '+dd(b.checkIn)+'–'+dd(b.checkOut)).join(', ')}</div>`:''}
+ <div class="chips"><div class="chip"><span>Занято</span><b>${booked} из ${n*aps.length} ночей</b></div><div class="chip"><span>Загрузка</span><b>${aps.length?pct(booked/(n*aps.length)):'—'}</b></div>${S.settings.platforms.map((x,i)=>`<div class="chip"><span class="dot" style="background:${COLS[i%COLS.length]}"></span>${esc(x.name)}</div>`).join('')}</div>
+ <div class="scroll"><div class="cal" style="grid-template-columns:minmax(110px,150px) repeat(${n},minmax(34px,1fr))">${head}${body}</div></div>
+ <p class="hint">Нажмите на бронь, чтобы открыть её, или на пустой день, чтобы добавить бронь с этой даты.</p>`}
+
+function openT(t){
+ const isNew=!t,A=S.settings.accounts;t=t||{date:TODAY,from:A[0]?.id,to:A[1]?.id,sent:'',recv:'',note:''};cur={kind:'t',id:t.id,isNew};
+ const sel=(n,v)=>`<select name="${n}">${A.map(a=>`<option value="${esc(a.id)}"${a.id===v?' selected':''}>${esc(a.name)} (${a.cur})</option>`).join('')}</select>`;
+ $('#dlg').innerHTML=`<h3>${isNew?'Новый перевод':'Перевод'}</h3><form id="frm" class="f" novalidate>
+ <label>Дата<input type="date" name="date" value="${esc(t.date)}"></label><span></span>
+ <label>Откуда${sel('from',t.from)}</label><label>Куда${sel('to',t.to)}</label>
+ <label>Списано<input type="number" name="sent" step="0.01" min="0" inputmode="decimal" value="${esc(t.sent)}"></label>
+ <label>Зачислено<input type="number" name="recv" step="0.01" min="0" inputmode="decimal" value="${esc(t.recv)}"></label>
+ <span class="hint w">Каждая сумма — в валюте своего счёта. Разница между ними — комиссия за вывод или обмен; в прибыль она не попадает, комиссия Payoneer уже учтена в бронях Airbnb.</span>
+ <label class="w">Заметка<input name="note" value="${esc(t.note||'')}" placeholder="Например: вывод на карту"></label></form>
+ <div class="prev" id="pv"></div><div class="err" id="fe"></div>
+ <div class="acts">${!isNew&&S.canWrite?'<button class="btn del" id="dDel">Удалить</button>':'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Добавить':'Сохранить'}</button>`:''}</div></div>`;
+ $('#ov').classList.add('on');upd()}
+async function payMonth(k,acc){
+ const L=debt().g[k]?.L||[];if(!L.length)return;
+ try{for(const b of L){const{id,_l,...rest}=b;await db.doc('bookings/'+id).set({...rest,feePaid:true,feeAcc:acc,feeDate:TODAY})}toast('Комиссии за '+mLabel(k)+' отмечены оплаченными')}catch(e){fail(e)}}
+
+function render(){
+ for(const a of document.querySelectorAll('#tabs a'))a.classList.toggle('on',a.dataset.t===S.tab);
+ if(S.tab==='nastroyki'&&S.dirty&&$('#view').querySelector('[data-l]'))return;
+ renderFilters();
+ const v=$('#view');v.innerHTML=S.tab==='dohody'?rIncome():S.tab==='rashody'?rExpense():S.tab==='nastroyki'?rSettings():S.tab==='kursy'?rRates():S.tab==='scheta'?rAccounts():S.tab==='kalendar'?rCalendar():rOverview();
+}
+function note(t){$('#msg').innerHTML=t?`<div class="note">${esc(t)}</div>`:''}
+let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3200)}
+function fail(e){if(e?.code==='invalid_argument'){S.canWrite=false;toast('Нет прав на изменение данных.');render()}else toast('Не удалось сохранить: '+(e?.message||'ошибка')+'. Попробуйте ещё раз.')}
+
+/* ---------- forms ---------- */
+const seg=(name,opts,val)=>`<div class="seg">${opts.map(([v,t])=>`<label><input type="radio" name="${name}" value="${esc(v)}"${v===val?' checked':''}><span>${esc(t)}</span></label>`).join('')}</div>`;
+const accSel=(n,v)=>`<select name="${n}"><option value="">— не учитывать в счетах</option>${S.settings.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===v?' selected':''}>${esc(a.name)} (${a.cur})</option>`).join('')}</select>`;
+const aptSel=(val,allowNone)=>`<select name="apt">${allowNone?`<option value=""${!val?' selected':''}>Общие расходы (без квартиры)</option>`:''}${S.settings.apartments.map(a=>`<option value="${esc(a.id)}"${a.id===val?' selected':''}>${esc(a.name||'Без названия')}</option>`).join('')}</select>`;
+const HINT={airbnb:'Net-сумма, которая пришла от Airbnb в Payoneer. С неё вычтем комиссию за вывод.',booking:'Полная (gross) сумма, которую заплатил гость. С неё вычтем комиссию Booking.',street:'Сумма, которую заплатил гость.'};
+const hintP=id=>{const x=plat(id);return HINT[id]||('Сумма по брони. '+(+x.fee?'Вычтем комиссию '+x.fee+'%.':'Без комиссии.'))};
+let cur=null;
+function close(){$('#ov').classList.remove('on');cur=null}
+function openB(b){
+ const isNew=!b;const st=S.settings;
+ b=b||{apt:S.apt!=='all'?S.apt:st.apartments[0]?.id,platform:S.plat!=='all'?S.plat:st.platforms[0]?.id,currency:'USD',checkIn:TODAY,checkOut:addD(TODAY,1),acc:null,feePaid:false,amount:'',rate:'',feePct:null,guest:'',note:''};
+ if(b.feePct==null)b.feePct=+plat(b.platform).fee||0;
+ if(b.acc==null)b.acc=plat(b.platform).acc||'';
+ cur={kind:'b',id:b.id,isNew};
+ $('#dlg').innerHTML=`<h3>${isNew?'Новая бронь':'Бронь'}</h3><form id="frm" class="f" novalidate>
+ <label class="w">Площадка${seg('platform',[...st.platforms.map(x=>[x.id,x.name]),...(st.platforms.some(x=>x.id===b.platform)?[]:[[b.platform,plat(b.platform).name]])],b.platform)}</label>
+ <label class="w">Квартира${aptSel(b.apt)}</label>
+ <label>Заезд<input type="date" name="checkIn" value="${esc(b.checkIn)}" required></label>
+ <label>Выезд<input type="date" name="checkOut" value="${esc(b.checkOut)}" required></label>
+ <label class="w">Валюта оплаты${seg('currency',[['USD','Доллары'],['UZS','Сумы']],b.currency)}</label>
+ <label>Сумма<input type="number" name="amount" inputmode="decimal" step="0.01" min="0" value="${esc(b.amount)}" required></label>
+ <label>Курс, сум за $1<input type="number" name="rate" inputmode="decimal" step="0.01" min="0" value="${esc(b.rate||'')}" placeholder="авто"></label>
+ <span class="hint w" id="ah"></span><span class="hint w" id="rh"></span>
+ <label>Комиссия, %<input type="number" name="feePct" step="0.1" min="0" value="${esc(b.feePct)}"></label>
+ <label>Деньги пришли на${accSel('acc',b.acc)}</label>
+ <label class="w chk" id="fpw"><input type="checkbox" name="feePaid"${b.feePaid?' checked':''}> Комиссия площадке уже оплачена</label>
+ <label class="w" id="fpa">Комиссию оплатил со счёта${accSel('feeAcc',b.feeAcc||'visa')}</label>
+ <label>Гость<input name="guest" value="${esc(b.guest)}" placeholder="Имя, необязательно"></label>
+ <label>Заметка<input name="note" value="${esc(b.note)}" placeholder="Необязательно"></label></form>
+ <div class="prev" id="pv"></div><div class="err" id="fe"></div>
+ <div class="acts">${!isNew&&S.canWrite?'<button class="btn del" id="dDel">Удалить</button>':'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Добавить':'Сохранить'}</button>`:''}</div></div>`;
+ $('#ov').classList.add('on');upd();$('#frm').querySelector('input[name=amount]').focus();
+}
+function vals(){const f=$('#frm');const o={};for(const el of f.elements){if(!el.name)continue;if(el.type==='radio'){if(el.checked)o[el.name]=el.value}else if(el.type==='checkbox')o[el.name]=el.checked;else o[el.name]=el.value}return o}
+function upd(){
+ if(!cur)return;const v=vals();const pv=$('#pv');
+ if(cur.kind==='t'){const f=accOf(v.from),t=accOf(v.to);pv.innerHTML=v.from===v.to?'Выберите разные счета.':(+v.sent&&+v.recv&&f?.cur===t?.cur?`Комиссия за перевод: <b>${money(+v.sent-+v.recv,f.cur)}</b> (${((1-(+v.recv)/(+v.sent))*100).toFixed(1)}%)`:'Введите обе суммы.');return}
+ const rd=cur.kind==='b'?v.checkIn:v.date,ar=rateOn(rd||TODAY);
+ $('#rh').textContent=+v.rate?'Курс введён вручную — авто-курс из вкладки «Курсы» для этой записи не используется.':ar?`Пусто — возьмём курс из вкладки «Курсы» на ${dd(rd)}: ${ar.toLocaleString('ru-RU')} сум.`:'Курсов ещё нет: введите курс здесь или добавьте его во вкладке «Курсы».';
+ if(cur.kind==='b'){const P0=plat(v.platform),sh=P0.later&&+v.feePct>0;$('#fpw').style.display=sh?'':'none';$('#fpa').style.display=sh&&v.feePaid?'':'none';$('#ah').textContent=hintP(v.platform)+(sh?' Комиссию вы платите площадке сами — пока не отметите оплату, она числится в долге.':'');const c=calc({...v,amount:+v.amount,rate:+v.rate||0,feePct:+v.feePct});
+  pv.innerHTML=c.n&&+v.amount?`${c.n} ноч. · ${v.currency==='UZS'?'= '+usd(c.g)+' · ':''}комиссия ${usd(c.fee)}<br>Чистыми: <b>${usd(c.net)}</b> · ${uzs(c.netU)} · ${usd(c.net/c.n)} за ночь`:'Введите даты и сумму — здесь появится расчёт.'}
+ else{const c=calcE({...v,rate:+v.rate||0});pv.innerHTML=+v.amount?`В долларах: <b>${usd(c.u)}</b> · в сумах: ${uzs(c.z)}`:'Введите сумму — здесь появится пересчёт.'}
+}
+function openE(e){
+ const isNew=!e;const st=S.settings;
+ e=e||{date:TODAY,apt:S.apt!=='all'?S.apt:st.apartments[0]?.id,category:S.cat!=='all'?S.cat:cats()[0],currency:'USD',amount:'',rate:'',note:'',acc:'cashusd'};
+ cur={kind:'e',id:e.id,isNew};
+ $('#dlg').innerHTML=`<h3>${isNew?'Новый расход':'Расход'}</h3><form id="frm" class="f" novalidate>
+ <label>Дата<input type="date" name="date" value="${esc(e.date)}" required></label>
+ <label>Категория<select name="category">${[...new Set([...cats(),e.category].filter(Boolean))].map(c=>`<option${c===e.category?' selected':''}>${esc(c)}</option>`).join('')}</select></label>
+ <label class="w">Квартира${aptSel(e.apt,true)}</label>
+ <label class="w">Валюта${seg('currency',[['USD','Доллары'],['UZS','Сумы']],e.currency)}</label>
+ <label>Сумма<input type="number" name="amount" inputmode="decimal" step="0.01" min="0" value="${esc(e.amount)}" required></label>
+ <label>Курс, сум за $1<input type="number" name="rate" inputmode="decimal" step="0.01" min="0" value="${esc(e.rate||'')}" placeholder="авто"></label><span class="hint w" id="rh"></span>
+ <label>Оплачено со счёта${accSel('acc',e.acc)}</label><label>Заметка<input name="note" value="${esc(e.note)}" placeholder="Например: свет за октябрь"></label></form>
+ <div class="prev" id="pv"></div><div class="err" id="fe"></div>
+ <div class="acts">${!isNew&&S.canWrite?'<button class="btn del" id="dDel">Удалить</button>':'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Добавить':'Сохранить'}</button>`:''}</div></div>`;
+ $('#ov').classList.add('on');upd();$('#frm').querySelector('input[name=amount]').focus();
+}
+let busy=false;
+async function save(){
+ if(busy||!cur||!db)return;const v=vals();const fe=$('#fe');let doc,col;
+ if(cur.kind==='t'){const sent=+v.sent,recv=+v.recv;if(!v.date)return fe.textContent='Укажите дату.';if(v.from===v.to)return fe.textContent='Выберите разные счета.';if(!(sent>0)||!(recv>0))return fe.textContent='Укажите обе суммы больше нуля.';
+  doc={date:v.date,from:v.from,to:v.to,sent,recv,note:v.note.trim().slice(0,200),updated:Date.now()};col='transfers'}
+ else{
+ const amt=+v.amount,rate=+v.rate>0?+v.rate:null;
+ if(!(amt>0))return fe.textContent='Укажите сумму больше нуля.';
+ if(!rate&&!rateOn(cur.kind==='b'?v.checkIn:v.date))return fe.textContent='Нет курса на эту дату: введите его здесь или во вкладке «Курсы».';
+ if(cur.kind==='b'){if(!v.checkIn||!v.checkOut||v.checkOut<=v.checkIn)return fe.textContent='Дата выезда должна быть позже даты заезда.';
+  if(!v.apt)return fe.textContent='Добавьте квартиру в настройках.';
+  doc={apt:v.apt,platform:v.platform,checkIn:v.checkIn,checkOut:v.checkOut,currency:v.currency,amount:amt,rate,feePct:+v.feePct||0,acc:v.acc||'',guest:v.guest.trim().slice(0,120),note:v.note.trim().slice(0,300),updated:Date.now()};
+  const P0=plat(v.platform);if(P0.later&&doc.feePct>0){const o=S.bookings.find(x=>x.id===cur.id);doc.feePaid=!!v.feePaid;if(doc.feePaid){doc.feeAcc=v.feeAcc||'';doc.feeDate=o?.feeDate||TODAY}}col='bookings'}
+ else{if(!v.date)return fe.textContent='Укажите дату.';doc={date:v.date,apt:v.apt||'',category:v.category,currency:v.currency,amount:amt,rate,acc:v.acc||'',note:v.note.trim().slice(0,300),updated:Date.now()};col='expenses'}}
+ busy=true;$('#dSave').disabled=true;
+ try{if(cur.isNew)await db.collection(col).add(doc);else await db.doc(col+'/'+cur.id).set(doc);
+  close();toast('Сохранено')}catch(e){fe.textContent='';fail(e)}finally{busy=false;const b=$('#dSave');if(b)b.disabled=false}
+}
+async function del(btn){
+ if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Точно удалить?';return}
+ try{await db.doc(({b:'bookings/',e:'expenses/',t:'transfers/'})[cur.kind]+cur.id).delete();close();toast('Удалено')}catch(e){fail(e)}
+}
+function csv(rows){return rows.map(r=>r.map(x=>{const s=String(x??'');return/[",;\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n')}
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('Скопировано — вставьте в Excel или Google Таблицы')}catch(e){toast('Браузер не дал скопировать')}}
+
+/* ---------- events ---------- */
+function route(){const h=location.hash.slice(1);S.tab=['obzor','kalendar','dohody','rashody','scheta','kursy','nastroyki'].includes(h)?h:'obzor';S.draft=null;S.dirty=false;render()}
+addEventListener('hashchange',route);
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.id==='fP'){S.period=t.value;store.set('period',t.value);render()}
+ else if(t.id==='fA'){S.apt=t.value;store.set('apt',t.value);render()}
+ else if(t.id==='fL'){S.plat=t.value;store.set('plat',t.value);render()}
+ else if(t.id==='fC'){S.cat=t.value;render()}
+ else if(t.closest('#frm')){const F=$('#frm');if(t.name==='platform'){F.feePct.value=+plat(t.value).fee||0;if(cur?.isNew)F.acc.value=plat(t.value).acc||''}
+  if(t.name==='currency'&&cur?.kind==='e'&&cur.isNew){const a=accOf(F.acc.value);if(a&&a.cur!==t.value){const m=S.settings.accounts.find(x=>x.cur===t.value&&/нал|cash/i.test(x.name+x.id))||S.settings.accounts.find(x=>x.cur===t.value);if(m)F.acc.value=m.id}}upd()}});
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.id==='fQ'){S.q=t.value;const pos=t.selectionStart;render();const n=$('#fQ');if(n){n.focus();n.setSelectionRange(pos,pos)}}
+ else if(t.closest('#frm')){upd();$('#fe').textContent=''}
+ else if(t.dataset.l){const L=S.draft[t.dataset.l],i=+t.dataset.i;if(t.dataset.f)L[i][t.dataset.f]=t.type==='checkbox'?t.checked:t.value;else L[i]=t.value;S.dirty=true}});
+document.addEventListener('click',e=>{
+ if(e.target.closest('#ov')){if(e.target.id==='ov')close();else{const b=e.target.closest('button');if(!b)return;if(b.id==='dCan')close();else if(b.id==='dSave')save();else if(b.id==='dDel')del(b)}return}
+ const t=e.target.closest('button,tr.click');if(!t)return;
+ if(t.classList.contains('col')){S.period='m:'+t.dataset.m;store.set('period',S.period);render();return}
+ if(t.dataset.b){openB(S.bookings.find(x=>x.id===t.dataset.b));return}
+ if(t.dataset.nb){const[a,d]=t.dataset.nb.split('|');openB({apt:a,platform:S.plat!=='all'?S.plat:S.settings.platforms[0]?.id,currency:'USD',checkIn:d,checkOut:addD(d,1),amount:'',rate:'',feePct:null,acc:null,feePaid:false,guest:'',note:''});cur.isNew=true;$('#dlg h3').textContent='Новая бронь';const del=$('#dDel');if(del)del.remove();$('#dSave').textContent='Добавить';return}
+ if(t.dataset.cm){S.calM=shiftM(S.calM||(per()[0]==='m'?per().slice(2):CURM),+t.dataset.cm);render();return}
+ if(t.dataset.pay){payMonth(t.dataset.pay,document.querySelector(`[data-pa="${t.dataset.pay}"]`).value);return}
+ if(t.id==='addT'){openT();return}
+ if(t.dataset.t&&t.tagName==='TR'){openT(S.transfers.find(x=>x.id===t.dataset.t));return}
+ if(t.dataset.e){openE(S.expenses.find(x=>x.id===t.dataset.e));return}
+ if(t.id==='addB')openB();else if(t.id==='addE')openE();
+ else if(t.id==='csvB')copy(csv([['Заезд','Выезд','Квартира','Площадка','Гость','Ночей','Валюта','Сумма','Курс','Комиссия %','Комиссия USD','Чистыми USD','Чистыми UZS','Заметка'],...fBookings().map(b=>{const c=calc(b);return[b.checkIn,b.checkOut,aptName(b.apt),plat(b.platform).name,b.guest,c.n,b.currency,b.amount,b.rate||rateOn(b.checkIn),b.feePct,c.fee.toFixed(2),c.net.toFixed(2),Math.round(c.netU),b.note]})]));
+ else if(t.id==='csvE')copy(csv([['Дата','Квартира','Категория','Валюта','Сумма','Курс','USD','UZS','Заметка'],...fExpenses().map(x=>{const c=calcE(x);return[x.date,aptName(x.apt),x.category,x.currency,x.amount,x.rate||rateOn(x.date),c.u.toFixed(2),Math.round(c.z),x.note]})]));
+ else if(t.dataset.add){const k=t.dataset.add,id=(k==='platforms'?'p':'a')+Date.now().toString(36);S.draft[k].push(k==='categories'?{o:'',name:''}:k==='platforms'?{id,name:'',fee:0,later:false,acc:''}:k==='accounts'?{id:'c'+Date.now().toString(36),name:'',cur:'USD',open:0}:{id,name:''});S.dirty=true;$('#view').innerHTML=rSettings();const ins=document.querySelectorAll(`[data-l="${k}"][data-f="name"]`);ins[ins.length-1]?.focus()}
+ else if(t.dataset.rm){S.draft[t.dataset.rm].splice(+t.dataset.i,1);S.dirty=true;$('#view').innerHTML=rSettings()}
+ else if(t.id==='rSave')saveRate();
+ else if(t.dataset.rd)delRate(t);
+ else if(t.id==='sReset'){S.draft=null;S.dirty=false;render()}
+ else if(t.id==='sSave')saveSettings()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close();if(e.key==='Enter'){const r=e.target.closest?.('tr.click');if(r)r.click();else if(e.target.closest?.('#frm')&&e.target.tagName==='INPUT'){e.preventDefault();save()}}});
+async function saveSettings(){
+ const d=S.draft,err=$('#sErr'),old=S.settings;
+ const ap=d.apartments.map(a=>({id:a.id,name:String(a.name||'').trim().slice(0,60)}));
+ const pl=d.platforms.map(x=>({id:x.id,name:String(x.name||'').trim().slice(0,40),fee:Math.max(0,+x.fee||0),later:!!x.later,acc:x.acc||''}));
+ const ac=d.accounts.map(a=>({id:a.id,name:String(a.name||'').trim().slice(0,40),cur:a.cur==='UZS'?'UZS':'USD',open:+a.open||0}));
+ if(ac.some(a=>!a.name))return err.textContent='Заполните названия счетов.';
+ const ct=d.categories.map(c=>String(c.name||'').trim().slice(0,40));
+ if(ap.some(a=>!a.name)||pl.some(x=>!x.name)||ct.some(c=>!c))return err.textContent='Заполните все названия или удалите пустые строки.';
+ if(!pl.length)return err.textContent='Нужна хотя бы одна площадка.';if(!ct.length)return err.textContent='Нужна хотя бы одна категория.';
+ if(new Set(ct).size<ct.length)return err.textContent='Категории не должны повторяться.';
+ const map={};d.categories.forEach((c,i)=>{if(c.o&&c.o!==ct[i])map[c.o]=ct[i]});
+ err.textContent='';$('#sSave').disabled=true;
+ try{await db.doc('settings/main').set({apartments:ap,platforms:pl,categories:ct,accounts:ac});
+  for(const e of S.expenses)if(map[e.category]){const{id,...rest}=e;await db.doc('expenses/'+id).set({...rest,category:map[e.category]})}
+  S.settings=norm({apartments:ap,platforms:pl,categories:ct,accounts:ac});S.draft=null;S.dirty=false;toast('Настройки сохранены');render()}catch(e){fail(e);const b=$('#sSave');if(b)b.disabled=false}
+}
+async function saveRate(){
+ const f=$('#rf'),er=$('#re'),date=f.date.value,rate=+f.rate.value;
+ if(!date)return er.textContent='Укажите дату.';if(!(rate>0))return er.textContent='Укажите курс больше нуля.';
+ er.textContent='';$('#rSave').disabled=true;
+ try{await db.doc('rates/'+date).set({date,rate});toast('Курс на '+dd(date)+' сохранён');}catch(e){fail(e)}finally{const b=$('#rSave');if(b)b.disabled=false}
+}
+async function delRate(btn){
+ if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Точно?';return}
+ try{await db.doc('rates/'+btn.dataset.rd).delete();toast('Курс удалён')}catch(e){fail(e)}
+}
+
+/* ---------- data ---------- */
+route();
+(async()=>{
+ const C=typeof claude!=='undefined'?claude:null;
+ db=C?await C.use('db'):null;const user=C?await C.use('user'):null;
+ if(!db){note('Данные недоступны. Откройте приложение на claude.ai, войдя в свой аккаунт.');S.canWrite=false;render();return}
+ try{const w=await user?.can('data.write');if(w===false)S.canWrite=false}catch(e){}
+ const fresh={};let timer=setTimeout(()=>note('Данные пока не загрузились. Проверьте интернет — страница обновится сама.'),10000);
+ const mark=(k,s)=>{S.got[k]=1;if(!s.metadata.fromCache)fresh[k]=1;if(fresh.s&&fresh.b&&fresh.e){clearTimeout(timer);note('')}render()};
+ const onErr=e=>{clearTimeout(timer);if(e?.code!=='revoked')note('Не удалось загрузить данные ('+(e?.code||'ошибка')+'). Обновите страницу позже.')};
+ db.doc('settings/main').onSnapshot(s=>{S.settings=norm(s.exists?s.data():null);mark('s',s)},onErr);
+ db.collection('bookings').onSnapshot(s=>{S.bookings=s.docs.map(d=>({...d.data(),id:d.id}));mark('b',s)},onErr);
+ db.collection('transfers').onSnapshot(s=>{S.transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()},onErr);
+ db.collection('rates').onSnapshot(s=>{S.rates=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.date&&+r.rate>0).sort((a,b)=>a.date<b.date?-1:1);render()},onErr);
+ db.collection('expenses').onSnapshot(s=>{S.expenses=s.docs.map(d=>({...d.data(),id:d.id}));mark('e',s)},onErr);
+})();
+}
+</script></body></html>
