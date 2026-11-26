@@ -42,5 +42,6 @@
       };
     },
   };
-  window.claude = { use: async name => name === 'db' ? db : { can: async () => true } };
+  const role = () => fetch('/api/_me', { cache: 'no-store' }).then(r => r.json()).then(j => j.role).catch(() => 'viewer');
+  window.claude = { use: async name => name === 'db' ? db : { can: async () => (await role()) === 'admin' } };
 })();

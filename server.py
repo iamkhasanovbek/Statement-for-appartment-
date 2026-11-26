@@ -22,7 +22,8 @@ TOKEN = ENV.get('TURSO_AUTH_TOKEN') or ''
 PORT = int(ENV.get('PORT') or 8765)
 # Хостинг (Render и др.) сам задаёт PORT в окружении — тогда слушаем все адреса.
 HOST = ENV.get('HOST') or ('0.0.0.0' if os.environ.get('PORT') else '127.0.0.1')
-PASSWORD = ENV.get('APP_PASSWORD') or ''  # если задан — сайт просит логин/пароль (логин любой)
+PASSWORD = ENV.get('APP_PASSWORD') or ''  # пароль АДМИНА (менять данные); если пуст — защиты нет
+VIEW_PASSWORD = ENV.get('VIEW_PASSWORD') or ''  # необязательно: пароль ПРОСМОТРА. Пуст — смотреть может любой по ссылке
 
 if not URL or not TOKEN:
     sys.exit('Заполните TURSO_DATABASE_URL и TURSO_AUTH_TOKEN в файле .env (см. .env.example)')
@@ -92,17 +93,21 @@ class H(SimpleHTTPRequestHandler):
         except Exception as e:
             return self.send_json({'error': str(e)}, 500)
 
-    def authed(self):
+    def role_of(self):
+        """admin — пароль APP_PASSWORD; viewer — пароль VIEW_PASSWORD; None — без входа."""
         if not PASSWORD:
-            return True
+            return 'admin'  # локальный запуск без пароля
         h = self.headers.get('Authorization') or ''
         if h.startswith('Basic '):
             try:
-                pw = base64.b64decode(h[6:]).decode('utf-8').split(':', 1)[1]
-                return hmac.compare_digest(pw.encode(), PASSWORD.encode())
+                pw = base64.b64decode(h[6:]).decode('utf-8').split(':', 1)[1].encode()
             except Exception:
-                return False
-        return False
+                return None
+            if hmac.compare_digest(pw, PASSWORD.encode()):
+                return 'admin'
+            if VIEW_PASSWORD and hmac.compare_digest(pw, VIEW_PASSWORD.encode()):
+                return 'viewer'
+        return None
 
     def deny(self):
         self.send_response(401)
@@ -119,10 +124,24 @@ class H(SimpleHTTPRequestHandler):
                 return
             if not self.parse_request():
                 return
-            if not self.authed():
-                n = int(self.headers.get('Content-Length') or 0)
+            role = self.role_of()
+            path = self.path.split('?')[0]
+            n = int(self.headers.get('Content-Length') or 0)
+            if path == '/admin':  # вход для админа: просит пароль, затем ведёт на главную
+                if role != 'admin':
+                    if n: self.rfile.read(n)
+                    return self.deny()
+                self.send_response(302); self.send_header('Location', '/'); self.send_header('Content-Length', '0'); self.end_headers()
+                return
+            if role is None:
+                if VIEW_PASSWORD:  # просмотр закрыт паролем
+                    if n: self.rfile.read(n)
+                    return self.deny()
+                role = 'viewer'  # просмотр открыт всем
+            self.role = role
+            if self.command in ('POST', 'PUT', 'DELETE') and role != 'admin':
                 if n: self.rfile.read(n)
-                return self.deny()
+                return self.send_json({'error': 'Только просмотр. Войдите как админ: /admin'}, 403)
             m = getattr(self, 'do_' + self.command, None)
             if not m:
                 return self.send_error(501)
@@ -132,6 +151,7 @@ class H(SimpleHTTPRequestHandler):
             self.close_connection = True
 
     def do_GET(self):
+        if self.path.split('?')[0] == '/api/_me': return self.send_json({'role': self.role})
         if self.path.startswith('/api/'): return self.api('GET')
         if self.path.split('?')[0] in ('/server.py', '/.env', '/.env.example'):
             return self.send_error(404)
