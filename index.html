@@ -18,7 +18,8 @@ header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px so
 .row1{display:flex;align-items:center;gap:12px;min-height:64px;flex-wrap:wrap;padding-top:6px}
 .logo{font-weight:800;font-size:18px;display:flex;align-items:center;gap:10px;margin-right:auto}
 .logo svg{width:30px;height:30px}
-nav{display:flex;gap:4px;overflow-x:auto;padding:2px}
+nav{display:flex;gap:4px;overflow-x:auto;padding:2px;scrollbar-width:none}nav a{flex:none}
+@media(max-width:700px){nav{order:3;width:100%;margin:0 -4px}}
 nav a{padding:0 16px;border-radius:999px;color:var(--mut);text-decoration:none;font-weight:700;white-space:nowrap;min-height:44px;display:flex;align-items:center}
 nav a:hover{color:var(--ink)}nav a.on{background:var(--ink);color:var(--bg)}
 .filters{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0 12px;align-items:center}
@@ -40,7 +41,7 @@ main{padding:24px 0 80px}
 .col:hover,.col.on{background:var(--bg2)}.col:focus-visible{outline:2px solid var(--acc)}
 .bars{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:2px}
 .bars i{display:block;width:42%;max-width:16px;border-radius:5px 5px 2px 2px;min-height:2px;transition:height .4s}
-.bars .bi{background:var(--acc)}.bars .be{background:var(--exp)}
+.bars .bi{background:var(--acc)}.bars .bx{background:var(--exp)}
 .col small{text-align:center;font-size:13px;color:var(--mut);padding:4px 0}
 .col.on small{color:var(--ink);font-weight:700}
 .legend{display:flex;gap:16px;font-size:14px;color:var(--mut);margin-top:8px;flex-wrap:wrap}
@@ -108,20 +109,33 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg2)}
 .chk{display:flex!important;flex-direction:row!important;align-items:center;gap:10px;color:var(--ink)!important;min-height:44px}
 .chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
 .warn{color:var(--neg);font-weight:700}
+.auth{position:fixed;inset:0;z-index:40;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
+.auth.on{display:flex}.auth .box{width:min(400px,100%)}.auth h1{font-size:32px;line-height:1.1;margin:18px 0 6px}
+.auth form{display:flex;flex-direction:column;gap:12px;margin-top:20px}.auth label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;color:var(--mut)}
+.auth .seg{margin-top:18px}.who{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}.who .btn{min-height:36px;padding:0 12px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}.f{grid-template-columns:minmax(0,1fr)}.chart{height:200px}.col small{font-size:11px}.hbar{grid-template-columns:minmax(0,6em) minmax(0,1fr) auto}}
 @media(prefers-reduced-motion:reduce){.bars i{transition:none}}
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
 <header><div class="wrap">
  <div class="row1">
   <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><path d="M8 16.5 16 9l8 7.5V24a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#fff"/></svg>Мои квартиры</div>
+  <div class="who" id="who"></div>
   <nav id="tabs"><a href="#obzor" data-t="obzor">Обзор</a><a href="#kalendar" data-t="kalendar">Календарь</a><a href="#dohody" data-t="dohody">Доходы</a><a href="#rashody" data-t="rashody">Расходы</a><a href="#scheta" data-t="scheta">Счета</a><a href="#kursy" data-t="kursy">Курсы</a><a href="#nastroyki" data-t="nastroyki">Настройки</a></nav>
  </div>
  <div class="filters" id="filters"></div>
 </div></header>
 <main class="wrap"><div id="msg"></div><div id="view"><p class="empty">Загрузка…</p></div></main>
+<div class="auth" id="auth"><div class="box">
+ <svg viewBox="0 0 32 32" width="48" height="48" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><path d="M8 16.5 16 9l8 7.5V24a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#fff"/></svg>
+ <h1>Мои квартиры</h1><p class="hint" style="font-size:16px">Учёт посуточной аренды: доходы, расходы, загрузка и прибыль.</p>
+ <div class="seg" id="amode"><label><input type="radio" name="am" value="login" checked><span>Вход</span></label><label><input type="radio" name="am" value="register"><span>Регистрация</span></label></div>
+ <form id="aform" novalidate><label>Email<input type="email" name="email" autocomplete="username" required></label>
+ <label>Пароль<input type="password" name="password" autocomplete="current-password" required minlength="8"></label>
+ <label id="a2" style="display:none">Повторите пароль<input type="password" name="password2" autocomplete="new-password"></label>
+ <div class="err" id="aerr" role="alert"></div><button class="btn pri" id="abtn" type="submit">Войти</button></form>
+</div></div>
 <div class="ov" id="ov"><div class="dlg" role="dialog" aria-modal="true" id="dlg"></div></div>
 <div class="toast" id="toast" role="status"></div>
-<script src="turso-shim.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -208,7 +222,7 @@ function rOverview(){
  const months=Array.from({length:12},(_,i)=>shiftM(end,i-11));
  const md=months.map(m=>{const x=agg('m:'+m);return{m,i:x.inc,e:x.exp}});
  const mx=Math.max(1,...md.map(x=>Math.max(x.i,x.e)));
- const chart=`<div class="chart" role="list">${md.map(x=>`<button class="col${p==='m:'+x.m?' on':''}" data-m="${x.m}" role="listitem" title="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}, прибыль ${usd(x.i-x.e)}" aria-label="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}"><div class="bars"><i class="bi" style="height:${x.i/mx*100}%"></i>${S.plat==='all'?`<i class="be" style="height:${x.e/mx*100}%"></i>`:''}</div><small>${MON[+x.m.slice(5)-1]}</small></button>`).join('')}</div>
+ const chart=`<div class="chart" role="list">${md.map(x=>`<button class="col${p==='m:'+x.m?' on':''}" data-m="${x.m}" role="listitem" title="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}, прибыль ${usd(x.i-x.e)}" aria-label="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}"><div class="bars"><i class="bi" style="height:${x.i/mx*100}%"></i>${S.plat==='all'?`<i class="bx" style="height:${x.e/mx*100}%"></i>`:''}</div><small>${MON[+x.m.slice(5)-1]}</small></button>`).join('')}</div>
   <div class="legend"><span><i style="background:var(--acc)"></i>Доход чистыми</span>${S.plat==='all'?'<span><i style="background:var(--exp)"></i>Расходы</span>':''}<span>Нажмите на месяц, чтобы открыть его</span></div>`;
  let h=`<section class="hero"><div><div class="lbl">${S.plat==='all'?'Чистая прибыль':'Доход чистыми'} ${pl}</div><div class="big ${prof<0?'neg':''}">${usd(prof)}</div><div class="sub">${uzs(profU)}</div>${cmp}
   ${S.plat!=='all'?`<p class="hint">Выбрана площадка ${esc(plat(S.plat).name)}: расходы не делятся по площадкам, поэтому здесь только доход.</p>`:''}</div><div>${chart}</div></section>`;
@@ -275,6 +289,7 @@ function rSettings(){
   <p class="hint">Комиссия в % вычитается из суммы, которую вы вносите в бронь. Airbnb — 4% Payoneer с net-суммы, Booking — 15% с gross. Новый процент применяется к новым броням; у старых остаётся сохранённый, его можно поправить в самой брони.</p></section>
  <section class="card"><h2>Счета</h2>${d.accounts.map((a,i)=>`<div class="aptrow"><input data-l="accounts" data-i="${i}" data-f="name" value="${esc(a.name)}" aria-label="Название счёта" placeholder="Например «Uzcard»"><select data-l="accounts" data-i="${i}" data-f="cur" style="flex:0 0 88px" aria-label="Валюта"${usedAcc(a.id)?' disabled':''}><option${a.cur==='USD'?' selected':''}>USD</option><option${a.cur==='UZS'?' selected':''}>UZS</option></select><input data-l="accounts" data-i="${i}" data-f="open" type="number" step="0.01" value="${esc(a.open)}" style="flex:0 0 120px" aria-label="Начальный остаток" title="Начальный остаток"><button class="btn del" data-rm="accounts" data-i="${i}"${usedAcc(a.id)?NO:''}>Удалить</button></div>`).join('')}
   <button class="btn" data-add="accounts"${dis}>+ Счёт</button><p class="hint">Третье поле — начальный остаток: сколько денег было на счёте, когда вы начали вести учёт.</p></section>
+ <section class="card"><h2>Аккаунт</h2><p>Вы вошли как <b>${esc(S.email||'')}</b></p><form id="pwf" class="f" novalidate><label>Текущий пароль<input type="password" name="old" autocomplete="current-password"></label><label>Новый пароль<input type="password" name="password" autocomplete="new-password" minlength="8"></label></form><div class="err" id="pwe"></div><button class="btn" id="pwSave">Сменить пароль</button></section>
  <section class="card"><h2>Категории расходов</h2>${d.categories.map((c,i)=>`<div class="aptrow"><input data-l="categories" data-i="${i}" data-f="name" value="${esc(c.name)}" aria-label="Категория"><button class="btn del" data-rm="categories" data-i="${i}">Удалить</button></div>`).join('')}
   <button class="btn" data-add="categories"${dis}>+ Категория</button>
   <p class="hint">Переименование категории меняет её во всех старых расходах. Если удалить категорию, старые расходы её сохранят.</p></section></div>
@@ -382,10 +397,11 @@ function render(){
  if(S.tab==='nastroyki'&&S.dirty&&$('#view').querySelector('[data-l]'))return;
  renderFilters();
  const v=$('#view');v.innerHTML=S.tab==='dohody'?rIncome():S.tab==='rashody'?rExpense():S.tab==='nastroyki'?rSettings():S.tab==='kursy'?rRates():S.tab==='scheta'?rAccounts():S.tab==='kalendar'?rCalendar():rOverview();
+ if(S.tab==='kalendar'){const td=v.querySelector('.ch.td'),sc=v.querySelector('.scroll');if(td&&sc)sc.scrollLeft=Math.max(0,td.offsetLeft-sc.clientWidth/2)}
 }
 function note(t){$('#msg').innerHTML=t?`<div class="note">${esc(t)}</div>`:''}
 let tt;function toast(t){const e=$('#toast');e.textContent=t;e.style.display='block';clearTimeout(tt);tt=setTimeout(()=>e.style.display='none',3200)}
-function fail(e){if(e?.code==='invalid_argument'){S.canWrite=false;toast('Нет прав на изменение данных.');render()}else toast('Не удалось сохранить: '+(e?.message||'ошибка')+'. Попробуйте ещё раз.')}
+function fail(e){if(e?.code==='auth')return;toast('Не удалось сохранить: '+(e?.message||'нет связи с сервером')+'. Попробуйте ещё раз.')}
 
 /* ---------- forms ---------- */
 const seg=(name,opts,val)=>`<div class="seg">${opts.map(([v,t])=>`<label><input type="radio" name="${name}" value="${esc(v)}"${v===val?' checked':''}><span>${esc(t)}</span></label>`).join('')}</div>`;
@@ -502,6 +518,8 @@ document.addEventListener('click',e=>{
  else if(t.dataset.add){const k=t.dataset.add,id=(k==='platforms'?'p':'a')+Date.now().toString(36);S.draft[k].push(k==='categories'?{o:'',name:''}:k==='platforms'?{id,name:'',fee:0,later:false,acc:''}:k==='accounts'?{id:'c'+Date.now().toString(36),name:'',cur:'USD',open:0}:{id,name:''});S.dirty=true;$('#view').innerHTML=rSettings();const ins=document.querySelectorAll(`[data-l="${k}"][data-f="name"]`);ins[ins.length-1]?.focus()}
  else if(t.dataset.rm){S.draft[t.dataset.rm].splice(+t.dataset.i,1);S.dirty=true;$('#view').innerHTML=rSettings()}
  else if(t.id==='rSave')saveRate();
+ else if(t.id==='pwSave')changePw();
+ else if(t.id==='logout')logout();
  else if(t.dataset.rd)delRate(t);
  else if(t.id==='sReset'){S.draft=null;S.dirty=false;render()}
  else if(t.id==='sSave')saveSettings()});
@@ -533,21 +551,49 @@ async function delRate(btn){
  try{await db.doc('rates/'+btn.dataset.rd).delete();toast('Курс удалён')}catch(e){fail(e)}
 }
 
-/* ---------- data ---------- */
-route();
-(async()=>{
- const C=typeof claude!=='undefined'?claude:null;
- db=C?await C.use('db'):null;const user=C?await C.use('user'):null;
- if(!db){note('Данные недоступны. Откройте приложение на claude.ai, войдя в свой аккаунт.');S.canWrite=false;render();return}
- try{const w=await user?.can('data.write');if(w===false)S.canWrite=false}catch(e){}
- const fresh={};let timer=setTimeout(()=>note('Данные пока не загрузились. Проверьте интернет — страница обновится сама.'),10000);
- const mark=(k,s)=>{S.got[k]=1;if(!s.metadata.fromCache)fresh[k]=1;if(fresh.s&&fresh.b&&fresh.e){clearTimeout(timer);note('')}render()};
- const onErr=e=>{clearTimeout(timer);if(e?.code!=='revoked')note('Не удалось загрузить данные ('+(e?.code||'ошибка')+'). Обновите страницу позже.')};
- db.doc('settings/main').onSnapshot(s=>{S.settings=norm(s.exists?s.data():null);mark('s',s)},onErr);
- db.collection('bookings').onSnapshot(s=>{S.bookings=s.docs.map(d=>({...d.data(),id:d.id}));mark('b',s)},onErr);
- db.collection('transfers').onSnapshot(s=>{S.transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()},onErr);
- db.collection('rates').onSnapshot(s=>{S.rates=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.date&&+r.rate>0).sort((a,b)=>a.date<b.date?-1:1);render()},onErr);
- db.collection('expenses').onSnapshot(s=>{S.expenses=s.docs.map(d=>({...d.data(),id:d.id}));mark('e',s)},onErr);
-})();
+/* ---------- data: свой сервер (Turso) ---------- */
+async function req(method,url,data){
+ let r;try{r=await fetch(url,{method,credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined})}catch(e){throw{code:'net',message:'нет связи с сервером'}}
+ const j=await r.json().catch(()=>({}));
+ if(r.status===401&&!url.includes('/login')&&!url.includes('/register')){showAuth();throw{code:'auth',message:'нужно войти'}}
+ if(!r.ok)throw{code:'http',message:j.error||('ошибка '+r.status)};return j}
+function makeDb(){
+ const cache={},subs=[];
+ const emit=()=>{for(const s of subs){if(s.id){const d=cache[s.col]?.[s.id];s.cb({id:s.id,exists:!!d,data:()=>d,metadata:{fromCache:false,hasPendingWrites:false}})}
+  else s.cb({docs:Object.entries(cache[s.col]||{}).map(([id,d])=>({id,exists:true,data:()=>d})),metadata:{fromCache:false,hasPendingWrites:false}})}};
+ const ref=(col,id)=>({
+  set:async d=>{await req('PUT',`/api/doc/${col}/${encodeURIComponent(id)}`,{data:d});(cache[col]||(cache[col]={}))[id]=d;emit()},
+  delete:async()=>{await req('DELETE',`/api/doc/${col}/${encodeURIComponent(id)}`);if(cache[col])delete cache[col][id];emit()},
+  onSnapshot:cb=>{subs.push({col,id,cb});return()=>{}}});
+ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+ return{
+  load:async()=>{const j=await req('GET','/api/data');for(const k in j){cache[k]={};for(const x of j[k])cache[k][x.id]=x.data}emit()},
+  doc:p=>{const[c,i]=p.split('/');return ref(c,i)},
+  collection:c=>({add:async d=>{const id=newId();await ref(c,id).set(d);return{id}},onSnapshot:cb=>{subs.push({col:c,cb});return()=>{}}})}}
+db=makeDb();
+db.doc('settings/main').onSnapshot(s=>{S.settings=norm(s.exists?s.data():null);render()});
+db.collection('bookings').onSnapshot(s=>{S.bookings=s.docs.map(d=>({...d.data(),id:d.id}));render()});
+db.collection('expenses').onSnapshot(s=>{S.expenses=s.docs.map(d=>({...d.data(),id:d.id}));render()});
+db.collection('transfers').onSnapshot(s=>{S.transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()});
+db.collection('rates').onSnapshot(s=>{S.rates=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.date&&+r.rate>0).sort((a,b)=>a.date<b.date?-1:1);render()});
+
+function showAuth(){$('#auth').classList.add('on');setTimeout(()=>$('#aform').email.focus(),50)}
+function setWho(){$('#who').innerHTML=S.email?`<span>${esc(S.email)}</span><button class="btn" id="logout">Выйти</button>`:''}
+async function start(){
+ try{const me=await req('GET','/api/me');S.email=me.email;setWho();$('#auth').classList.remove('on');note('');await db.load()}
+ catch(e){if(e.code!=='auth')note('Не удалось связаться с сервером: '+e.message+'. Обновите страницу.')}}
+async function logout(){try{await req('POST','/api/logout',{})}catch(e){}location.reload()}
+async function changePw(){const f=$('#pwf'),er=$('#pwe');try{await req('POST','/api/password',{old:f.old.value,password:f.password.value});f.reset();er.textContent='';toast('Пароль изменён')}catch(e){er.textContent=e.message}}
+document.addEventListener('change',e=>{if(e.target.name==='am'){const reg=e.target.value==='register';$('#a2').style.display=reg?'':'none';$('#abtn').textContent=reg?'Зарегистрироваться':'Войти';$('#aform').password.autocomplete=reg?'new-password':'current-password';$('#aerr').textContent=''}});
+$('#aform').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,er=$('#aerr'),reg=document.querySelector('[name=am]:checked').value==='register';
+ const email=f.email.value.trim(),password=f.password.value;
+ if(!email||!password)return er.textContent='Введите email и пароль.';
+ if(reg&&password.length<8)return er.textContent='Пароль — не короче 8 символов.';
+ if(reg&&password!==f.password2.value)return er.textContent='Пароли не совпадают.';
+ const b=$('#abtn');b.disabled=true;er.textContent='';
+ try{await req('POST',reg?'/api/register':'/api/login',{email,password});f.reset();await start()}catch(e){er.textContent=e.message}finally{b.disabled=false}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.email&&!cur)db.load().catch(()=>{})});
+setInterval(()=>{if(!document.hidden&&S.email&&!cur)db.load().catch(()=>{})},60000);
+route();start();
 }
 </script></body></html>

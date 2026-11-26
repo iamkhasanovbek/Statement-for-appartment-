@@ -1,7 +1,14 @@
-"""Локальный сервер: отдаёт index.html и хранит данные в Turso (libSQL) через HTTP API.
-Токен Turso читается из .env и в браузер не попадает. Только стандартная библиотека Python."""
-import base64, hmac, json, os, re, sys, uuid, urllib.request, urllib.error
-from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+"""Сервер «Мои квартиры»: регистрация и вход по email и паролю, данные каждого пользователя в Turso.
+Токен Turso читается из окружения/.env и в браузер не попадает. Только стандартная библиотека Python.
+
+Переменные окружения:
+  TURSO_DATABASE_URL, TURSO_AUTH_TOKEN — база Turso (обязательно)
+  ALLOW_SIGNUP=false — закрыть регистрацию новых пользователей (по умолчанию открыта)
+  PORT, HOST — задаёт хостинг
+Первый зарегистрированный пользователь получает все данные, которые были в базе до регистрации (таблица docs).
+"""
+import hashlib, hmac, json, os, re, secrets, sys, threading, time, uuid, urllib.request, urllib.error
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 
@@ -20,19 +27,24 @@ ENV = load_env()
 URL = (ENV.get('TURSO_DATABASE_URL') or '').replace('libsql://', 'https://').rstrip('/')
 TOKEN = ENV.get('TURSO_AUTH_TOKEN') or ''
 PORT = int(ENV.get('PORT') or 8765)
-# Хостинг (Render и др.) сам задаёт PORT в окружении — тогда слушаем все адреса.
 HOST = ENV.get('HOST') or ('0.0.0.0' if os.environ.get('PORT') else '127.0.0.1')
-PASSWORD = ENV.get('APP_PASSWORD') or ''  # пароль АДМИНА (менять данные); если пуст — защиты нет
-VIEW_PASSWORD = ENV.get('VIEW_PASSWORD') or ''  # необязательно: пароль ПРОСМОТРА. Пуст — смотреть может любой по ссылке
+ALLOW_SIGNUP = (ENV.get('ALLOW_SIGNUP') or 'true').lower() != 'false'
+SESSION_DAYS = 30
+COLLECTIONS = {'settings', 'bookings', 'expenses', 'rates', 'transfers'}
+MAX_BODY = 256 * 1024
 
 if not URL or not TOKEN:
-    sys.exit('Заполните TURSO_DATABASE_URL и TURSO_AUTH_TOKEN в файле .env (см. .env.example)')
+    sys.exit('Заполните TURSO_DATABASE_URL и TURSO_AUTH_TOKEN (в настройках Render или в файле .env)')
 
+# ---------- Turso (HTTP API) ----------
 def arg(v):
+    if v is None: return {'type': 'null'}
+    if isinstance(v, bool): v = int(v)
+    if isinstance(v, int): return {'type': 'integer', 'value': str(v)}
     return {'type': 'text', 'value': str(v)}
 
 def turso(stmts):
-    """stmts: список (sql, [args]). Возвращает список результатов execute."""
+    """stmts: список (sql, [args]). Возвращает список результатов; строки — списки значений."""
     reqs = [{'type': 'execute', 'stmt': {'sql': s, 'args': [arg(a) for a in a_]}} for s, a_ in stmts]
     reqs.append({'type': 'close'})
     r = urllib.request.Request(URL + '/v2/pipeline', data=json.dumps({'requests': reqs}).encode(),
@@ -46,120 +58,188 @@ def turso(stmts):
     for x in out['results'][:-1]:
         if x['type'] == 'error':
             raise RuntimeError(x['error']['message'])
-        res.append(x['response']['result'])
+        rs = x['response']['result']
+        res.append([[c.get('value') for c in row] for row in rs.get('rows', [])])
     return res
 
-turso([('CREATE TABLE IF NOT EXISTS docs (col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (col, id))', [])])
+def q(sql, *args):
+    return turso([(sql, list(args))])[0]
 
-NAME = re.compile(r'^[A-Za-z0-9_\-.]{1,80}$')
+turso([
+    ('CREATE TABLE IF NOT EXISTS docs (col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (col, id))', []),
+    ('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pass TEXT NOT NULL, created INTEGER NOT NULL)', []),
+    ('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)', []),
+    ('CREATE TABLE IF NOT EXISTS user_docs (user_id TEXT NOT NULL, col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, col, id))', []),
+])
 
-class H(SimpleHTTPRequestHandler):
-    def __init__(self, *a, **k):
-        super().__init__(*a, directory=ROOT, **k)
+# ---------- пароли, сессии, лимиты ----------
+def hash_pass(pw):
+    salt = secrets.token_bytes(16)
+    k = hashlib.scrypt(pw.encode(), salt=salt, n=16384, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=64)
+    return 's1$' + salt.hex() + '$' + k.hex()
 
-    def send_json(self, obj, code=200):
+def check_pass(pw, stored):
+    try:
+        v, salt, h = stored.split('$')
+        if v != 's1': return False
+        k = hashlib.scrypt(pw.encode(), salt=bytes.fromhex(salt), n=16384, r=8, p=1, maxmem=64 * 1024 * 1024, dklen=64)
+        return hmac.compare_digest(k.hex(), h)
+    except Exception:
+        return False
+
+sha = lambda s: hashlib.sha256(s.encode()).hexdigest()
+
+def new_session(user_id):
+    token = secrets.token_urlsafe(32)
+    q('INSERT INTO sessions (token, user_id, expires) VALUES (?, ?, ?)', sha(token), user_id, int(time.time() * 1000) + SESSION_DAYS * 86400000)
+    return token
+
+_tries, _lock = {}, threading.Lock()
+def limited(key):
+    now = time.time()
+    with _lock:
+        t = [x for x in _tries.get(key, []) if now - x < 900]
+        t.append(now); _tries[key] = t
+        return len(t) > 10
+
+EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+DOC_ID = re.compile(r'^[A-Za-z0-9_.:-]{1,80}$')
+INDEX = os.path.join(ROOT, 'index.html')
+
+class BadRequest(Exception):
+    def __init__(self, code, msg): super().__init__(msg); self.code = code
+
+# ---------- HTTP ----------
+class H(BaseHTTPRequestHandler):
+    server_version = 'Moi-kvartiry'
+    def log_message(self, fmt, *a):
+        if '/api/' in (self.path or '') and ' 200 ' not in (fmt % a): sys.stderr.write('%s\n' % (fmt % a))
+
+    def send_json(self, obj, code=200, cookie=None):
         b = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header('Content-Type', 'application/json; charset=utf-8')
         self.send_header('Content-Length', str(len(b)))
         self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        if cookie is not None:
+            token, age = cookie
+            secure = self.headers.get('X-Forwarded-Proto') == 'https' or os.environ.get('RENDER')
+            self.send_header('Set-Cookie', 'sid=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d%s' % (token, age, '; Secure' if secure else ''))
         self.end_headers()
         self.wfile.write(b)
 
-    def api(self, method):
-        parts = self.path.split('?')[0].split('/')[2:]  # после /api/
+    def body(self):
+        n = int(self.headers.get('Content-Length') or 0)
+        if n > MAX_BODY: raise BadRequest(413, 'Слишком большой запрос.')
+        if not n: return {}
+        try: return json.loads(self.rfile.read(n))
+        except Exception: raise BadRequest(400, 'Неверные данные.')
+
+    def ip(self):
+        return (self.headers.get('X-Forwarded-For') or self.client_address[0]).split(',')[0].strip()
+
+    def user(self):
+        c = self.headers.get('Cookie') or ''
+        m = re.search(r'(?:^|;\s*)sid=([^;]+)', c)
+        if not m: return None
+        rows = q('SELECT u.id, u.email, s.expires FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?', sha(m.group(1)))
+        if not rows or int(rows[0][2]) < time.time() * 1000: return None
+        return {'id': rows[0][0], 'email': rows[0][1]}
+
+    def do_GET(self): self.route('GET')
+    def do_POST(self): self.route('POST')
+    def do_PUT(self): self.route('PUT')
+    def do_DELETE(self): self.route('DELETE')
+    def do_HEAD(self): self.route('HEAD')
+
+    def route(self, m):
+        path = self.path.split('?')[0]
         try:
-            if not all(NAME.match(p) for p in parts) or not parts:
-                return self.send_json({'error': 'bad path'}, 400)
-            body = {}
-            n = int(self.headers.get('Content-Length') or 0)
-            if n:
-                body = json.loads(self.rfile.read(n))
-            if method == 'GET' and len(parts) == 1:
-                rows = turso([('SELECT id, data FROM docs WHERE col = ?', [parts[0]])])[0]['rows']
-                return self.send_json([{'id': r[0]['value'], 'data': json.loads(r[1]['value'])} for r in rows])
-            if method == 'POST' and len(parts) == 1:
-                i = uuid.uuid4().hex[:20]
-                turso([('INSERT INTO docs (col, id, data) VALUES (?, ?, ?)', [parts[0], i, json.dumps(body, ensure_ascii=False)])])
-                return self.send_json({'id': i})
-            if method == 'PUT' and len(parts) == 2:
-                turso([('INSERT INTO docs (col, id, data) VALUES (?, ?, ?) ON CONFLICT(col, id) DO UPDATE SET data = excluded.data',
-                        [parts[0], parts[1], json.dumps(body, ensure_ascii=False)])])
-                return self.send_json({'ok': True})
-            if method == 'DELETE' and len(parts) == 2:
-                turso([('DELETE FROM docs WHERE col = ? AND id = ?', [parts[0], parts[1]])])
-                return self.send_json({'ok': True})
-            return self.send_json({'error': 'not found'}, 404)
-        except Exception as e:
-            return self.send_json({'error': str(e)}, 500)
-
-    def role_of(self):
-        """admin — пароль APP_PASSWORD; viewer — пароль VIEW_PASSWORD; None — без входа."""
-        if not PASSWORD:
-            return 'admin'  # локальный запуск без пароля
-        h = self.headers.get('Authorization') or ''
-        if h.startswith('Basic '):
-            try:
-                pw = base64.b64decode(h[6:]).decode('utf-8').split(':', 1)[1].encode()
-            except Exception:
-                return None
-            if hmac.compare_digest(pw, PASSWORD.encode()):
-                return 'admin'
-            if VIEW_PASSWORD and hmac.compare_digest(pw, VIEW_PASSWORD.encode()):
-                return 'viewer'
-        return None
-
-    def deny(self):
-        self.send_response(401)
-        self.send_header('WWW-Authenticate', 'Basic realm="Moi kvartiry"')
-        self.send_header('Content-Length', '0')
-        self.end_headers()
-
-    def handle_one_request(self):
-        # единая проверка пароля для всех методов
-        try:
-            self.raw_requestline = self.rfile.readline(65537)
-            if not self.raw_requestline:
-                self.close_connection = True
-                return
-            if not self.parse_request():
-                return
-            role = self.role_of()
-            path = self.path.split('?')[0]
-            n = int(self.headers.get('Content-Length') or 0)
-            if path == '/admin':  # вход для админа: просит пароль, затем ведёт на главную
-                if role != 'admin':
-                    if n: self.rfile.read(n)
-                    return self.deny()
-                self.send_response(302); self.send_header('Location', '/'); self.send_header('Content-Length', '0'); self.end_headers()
-                return
-            if role is None:
-                if VIEW_PASSWORD:  # просмотр закрыт паролем
-                    if n: self.rfile.read(n)
-                    return self.deny()
-                role = 'viewer'  # просмотр открыт всем
-            self.role = role
-            if self.command in ('POST', 'PUT', 'DELETE') and role != 'admin':
-                if n: self.rfile.read(n)
-                return self.send_json({'error': 'Только просмотр. Войдите как админ: /admin'}, 403)
-            m = getattr(self, 'do_' + self.command, None)
-            if not m:
-                return self.send_error(501)
-            m()
-            self.wfile.flush()
+            if path.startswith('/api/'):
+                if m in ('POST', 'PUT') and 'application/json' not in (self.headers.get('Content-Type') or ''):
+                    return self.send_json({'error': 'Нужен JSON.'}, 415)
+                return self.api(m, path)
+            if m not in ('GET', 'HEAD'): return self.send_json({'error': 'Метод не поддерживается.'}, 405)
+            if path != '/' and path != '/index.html':
+                return self.send_json({'error': 'Не найдено.'}, 404)
+            data = open(INDEX, 'rb').read()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.send_header('Cache-Control', 'no-cache')
+            self.send_header('X-Frame-Options', 'DENY')
+            self.end_headers()
+            if m == 'GET': self.wfile.write(data)
+        except BadRequest as e:
+            self.send_json({'error': str(e)}, e.code)
         except (ConnectionError, TimeoutError):
             self.close_connection = True
+        except Exception as e:
+            sys.stderr.write('Ошибка: %r\n' % e)
+            self.send_json({'error': 'Ошибка сервера. Попробуйте ещё раз.'}, 500)
 
-    def do_GET(self):
-        if self.path.split('?')[0] == '/api/_me': return self.send_json({'role': self.role})
-        if self.path.startswith('/api/'): return self.api('GET')
-        if self.path.split('?')[0] in ('/server.py', '/.env', '/.env.example'):
-            return self.send_error(404)
-        return super().do_GET()
-    def do_POST(self): return self.api('POST')
-    def do_PUT(self): return self.api('PUT')
-    def do_DELETE(self): return self.api('DELETE')
+    def api(self, m, p):
+        now = int(time.time() * 1000)
+        if p == '/api/register' and m == 'POST':
+            if not ALLOW_SIGNUP: return self.send_json({'error': 'Регистрация закрыта. Обратитесь к владельцу.'}, 403)
+            if limited('r:' + self.ip()): return self.send_json({'error': 'Слишком много попыток. Подождите 15 минут.'}, 429)
+            b = self.body(); email = str(b.get('email') or '').strip().lower(); pw = str(b.get('password') or '')
+            if not EMAIL.match(email) or len(email) > 200: return self.send_json({'error': 'Введите корректный email.'}, 400)
+            if not 8 <= len(pw) <= 200: return self.send_json({'error': 'Пароль — не короче 8 символов.'}, 400)
+            if q('SELECT id FROM users WHERE email = ?', email): return self.send_json({'error': 'Такой email уже зарегистрирован. Войдите.'}, 409)
+            first = not q('SELECT id FROM users LIMIT 1')
+            uid = str(uuid.uuid4())
+            q('INSERT INTO users (id, email, pass, created) VALUES (?, ?, ?, ?)', uid, email, hash_pass(pw), now)
+            if first:  # данные, внесённые до появления регистрации, переходят первому пользователю
+                q('INSERT OR IGNORE INTO user_docs (user_id, col, id, data, updated) SELECT ?, col, id, data, ? FROM docs', uid, now)
+            return self.send_json({'email': email}, cookie=(new_session(uid), SESSION_DAYS * 86400))
+        if p == '/api/login' and m == 'POST':
+            b = self.body(); email = str(b.get('email') or '').strip().lower(); pw = str(b.get('password') or '')
+            if limited('l:' + self.ip()) or limited('e:' + email): return self.send_json({'error': 'Слишком много попыток. Подождите 15 минут.'}, 429)
+            rows = q('SELECT id, pass FROM users WHERE email = ?', email)
+            if not rows or not check_pass(pw, rows[0][1]): return self.send_json({'error': 'Неверный email или пароль.'}, 401)
+            return self.send_json({'email': email}, cookie=(new_session(rows[0][0]), SESSION_DAYS * 86400))
+        if p == '/api/logout' and m == 'POST':
+            mm = re.search(r'(?:^|;\s*)sid=([^;]+)', self.headers.get('Cookie') or '')
+            if mm: q('DELETE FROM sessions WHERE token = ?', sha(mm.group(1)))
+            return self.send_json({'ok': True}, cookie=('', 0))
+
+        u = self.user()
+        if not u: return self.send_json({'error': 'Нужно войти.'}, 401)
+
+        if p == '/api/me' and m == 'GET': return self.send_json({'email': u['email'], 'signup': ALLOW_SIGNUP})
+        if p == '/api/password' and m == 'POST':
+            b = self.body(); rows = q('SELECT pass FROM users WHERE id = ?', u['id'])
+            if not check_pass(str(b.get('old') or ''), rows[0][0]): return self.send_json({'error': 'Текущий пароль неверный.'}, 400)
+            if len(str(b.get('password') or '')) < 8: return self.send_json({'error': 'Новый пароль — не короче 8 символов.'}, 400)
+            q('UPDATE users SET pass = ? WHERE id = ?', hash_pass(str(b['password'])), u['id'])
+            return self.send_json({'ok': True})
+        if p == '/api/data' and m == 'GET':
+            out = {c: [] for c in COLLECTIONS}
+            for col, did, data in q('SELECT col, id, data FROM user_docs WHERE user_id = ?', u['id']):
+                if col in out:
+                    try: out[col].append({'id': did, 'data': json.loads(data)})
+                    except Exception: pass
+            return self.send_json(out)
+        mm = re.match(r'^/api/doc/([a-z]+)/([^/]+)$', p)
+        if mm:
+            col, did = mm.group(1), urllib.request.unquote(mm.group(2))
+            if col not in COLLECTIONS or not DOC_ID.match(did): return self.send_json({'error': 'Неверный путь.'}, 400)
+            if m == 'PUT':
+                b = self.body()
+                if not isinstance(b.get('data'), dict): return self.send_json({'error': 'Нет данных.'}, 400)
+                if int(q('SELECT COUNT(*) FROM user_docs WHERE user_id = ?', u['id'])[0][0]) > 50000:
+                    return self.send_json({'error': 'Слишком много записей.'}, 413)
+                q('INSERT INTO user_docs (user_id, col, id, data, updated) VALUES (?, ?, ?, ?, ?) '
+                  'ON CONFLICT(user_id, col, id) DO UPDATE SET data = excluded.data, updated = excluded.updated',
+                  u['id'], col, did, json.dumps(b['data'], ensure_ascii=False), now)
+                return self.send_json({'ok': True})
+            if m == 'DELETE':
+                q('DELETE FROM user_docs WHERE user_id = ? AND col = ? AND id = ?', u['id'], col, did)
+                return self.send_json({'ok': True})
+        return self.send_json({'error': 'Не найдено.'}, 404)
 
 if __name__ == '__main__':
-    print('Открой http://localhost:%d' % PORT, '(пароль включён)' if PASSWORD else '(БЕЗ пароля)')
+    print('Открой http://localhost:%d' % PORT, '(регистрация открыта)' if ALLOW_SIGNUP else '(регистрация закрыта)')
     ThreadingHTTPServer((HOST, PORT), H).serve_forever()
