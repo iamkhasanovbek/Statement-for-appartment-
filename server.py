@@ -1,6 +1,6 @@
 """Локальный сервер: отдаёт index.html и хранит данные в Turso (libSQL) через HTTP API.
 Токен Turso читается из .env и в браузер не попадает. Только стандартная библиотека Python."""
-import json, os, re, sys, uuid, urllib.request, urllib.error
+import base64, hmac, json, os, re, sys, uuid, urllib.request, urllib.error
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -20,6 +20,9 @@ ENV = load_env()
 URL = (ENV.get('TURSO_DATABASE_URL') or '').replace('libsql://', 'https://').rstrip('/')
 TOKEN = ENV.get('TURSO_AUTH_TOKEN') or ''
 PORT = int(ENV.get('PORT') or 8765)
+# Хостинг (Render и др.) сам задаёт PORT в окружении — тогда слушаем все адреса.
+HOST = ENV.get('HOST') or ('0.0.0.0' if os.environ.get('PORT') else '127.0.0.1')
+PASSWORD = ENV.get('APP_PASSWORD') or ''  # если задан — сайт просит логин/пароль (логин любой)
 
 if not URL or not TOKEN:
     sys.exit('Заполните TURSO_DATABASE_URL и TURSO_AUTH_TOKEN в файле .env (см. .env.example)')
@@ -89,6 +92,45 @@ class H(SimpleHTTPRequestHandler):
         except Exception as e:
             return self.send_json({'error': str(e)}, 500)
 
+    def authed(self):
+        if not PASSWORD:
+            return True
+        h = self.headers.get('Authorization') or ''
+        if h.startswith('Basic '):
+            try:
+                pw = base64.b64decode(h[6:]).decode('utf-8').split(':', 1)[1]
+                return hmac.compare_digest(pw.encode(), PASSWORD.encode())
+            except Exception:
+                return False
+        return False
+
+    def deny(self):
+        self.send_response(401)
+        self.send_header('WWW-Authenticate', 'Basic realm="Moi kvartiry"')
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
+    def handle_one_request(self):
+        # единая проверка пароля для всех методов
+        try:
+            self.raw_requestline = self.rfile.readline(65537)
+            if not self.raw_requestline:
+                self.close_connection = True
+                return
+            if not self.parse_request():
+                return
+            if not self.authed():
+                n = int(self.headers.get('Content-Length') or 0)
+                if n: self.rfile.read(n)
+                return self.deny()
+            m = getattr(self, 'do_' + self.command, None)
+            if not m:
+                return self.send_error(501)
+            m()
+            self.wfile.flush()
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+
     def do_GET(self):
         if self.path.startswith('/api/'): return self.api('GET')
         if self.path.split('?')[0] in ('/server.py', '/.env', '/.env.example'):
@@ -99,5 +141,5 @@ class H(SimpleHTTPRequestHandler):
     def do_DELETE(self): return self.api('DELETE')
 
 if __name__ == '__main__':
-    print('Открой http://localhost:%d' % PORT)
-    ThreadingHTTPServer(('127.0.0.1', PORT), H).serve_forever()
+    print('Открой http://localhost:%d' % PORT, '(пароль включён)' if PASSWORD else '(БЕЗ пароля)')
+    ThreadingHTTPServer((HOST, PORT), H).serve_forever()
