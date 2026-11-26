@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Доходы квартир</title>
+<title>Мои квартиры</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -148,7 +148,7 @@ const DEFP=[{id:'airbnb',name:'Airbnb',fee:4,later:false,acc:'payoneer'},{id:'bo
 const DEFA=[{id:'payoneer',name:'Payoneer',cur:'USD',open:0},{id:'visa',name:'Visa карта',cur:'USD',open:0},{id:'cashusd',name:'Наличные $',cur:'USD',open:0},{id:'cashuzs',name:'Наличные сум',cur:'UZS',open:0}];
 const DEF={apartments:[{id:'a1',name:'Квартира 1'},{id:'a2',name:'Квартира 2'},{id:'a3',name:'Квартира 3'},{id:'a4',name:'Квартира 4'}],platforms:DEFP,categories:CATS,accounts:DEFA};
 const norm=d=>{const s={...DEF,...(d||{})};if(!Array.isArray(s.platforms)||!s.platforms.length)s.platforms=[{...DEFP[0],fee:+(d?.payoneerPct??4)},{...DEFP[1],fee:+(d?.bookingPct??15)},DEFP[2]];if(!Array.isArray(s.categories)||!s.categories.length)s.categories=CATS;if(!Array.isArray(s.accounts))s.accounts=DEFA;s.platforms=s.platforms.map(x=>{const d=DEFP.find(y=>y.id===x.id);return{...x,later:x.later??(d?d.later:false),acc:x.acc??(d?d.acc:'')}});return s};
-const S={settings:DEF,bookings:[],expenses:[],rates:[],transfers:[],calM:null,got:{},canWrite:true,tab:'obzor',period:null,apt:'all',plat:'all',cat:'all',q:'',draft:null,dirty:false};
+const S={settings:DEF,bookings:[],expenses:[],rates:[],transfers:[],feepay:[],calM:null,got:{},canWrite:true,tab:'obzor',period:null,apt:'all',plat:'all',cat:'all',q:'',draft:null,dirty:false};
 let db=null;
 const store={get(k){try{return localStorage.getItem('rent.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('rent.'+k,v)}catch(e){}}};
 for(const k of ['period','apt','plat'])S[k]=store.get(k)||S[k];
@@ -216,6 +216,9 @@ function renderFilters(){
 function rOverview(){
  const p=per(),a=agg(p),prof=a.inc-a.exp,profU=a.incU-a.expU;
  const pl=p==='all'?'за всё время':p[0]==='y'?'за '+p.slice(2)+' год':'за '+mLabel(p.slice(2));
+ let adj='',adjCard='';if(S.apt==='all'&&S.plat==='all'){const F=fxEvents().filter(x=>inP(x.d,p)),C=corrEvents().filter(x=>inP(x.d,p));const fx=F.reduce((s,x)=>s+x.v,0),co=C.reduce((s,x)=>s+x.v,0);
+  if(F.length||C.length){adj=`<div class="hint" style="font-size:15px;margin-top:6px">Курсовая разница: <b class="${fx<0?'neg':'pos'}">${fx<0?'−':'+'}${usd(Math.abs(fx))}</b>${C.length?` · корректировка комиссий: <b class="${co<0?'neg':'pos'}">${co<0?'−':'+'}${usd(Math.abs(co))}</b>`:''}<br>Итого с учётом курса: <b>${usd(prof+fx+co)}</b></div>`;
+   adjCard=`<section class="card"><h2>Курсовая разница и корректировки</h2>${[...F.map(x=>({...x,k:'Курс'})),...C.map(x=>({...x,k:'Комиссия'}))].sort((a,b)=>a.d<b.d?1:-1).map(x=>`<div class="hbar" style="grid-template-columns:minmax(0,5em) minmax(0,1fr) auto"><div><b>${dd(x.d)}</b><div class="hint">${x.k}</div></div><div class="hint">${esc(x.t)}</div><div class="v ${x.v<0?'neg':'pos'}">${x.v<0?'−':'+'}${usd(Math.abs(x.v))}</div></div>`).join('')}<p class="hint">Курсовая разница — сколько вы потеряли или выиграли на курсе, когда меняли сумы на доллары или платили комиссию сумами, по сравнению с курсом в день, когда эти сумы получили. Сумы, потраченные на сумовые расходы, сюда не входят. Корректировка — разница между счётом площадки и расчётными 15%.</p></section>`}}
  let cmp='';if(p!=='all'){const pp=p[0]==='m'?'m:'+shiftM(p.slice(2),-1):'y:'+(+p.slice(2)-1);const b=agg(pp);if(b.inc||b.exp){const d=prof-(b.inc-b.exp);cmp=`<div class="${d>=0?'pos':'neg'}" style="font-weight:700">${d>=0?'↑':'↓'} ${usd(Math.abs(d))} к ${p[0]==='m'?'прошлому месяцу':'прошлому году'}</div>`}}
  const aptN=S.apt==='all'?Math.max(1,S.settings.apartments.length):1;const days=pDays(p);
  const end=p[0]==='m'?p.slice(2):p[0]==='y'?(p.slice(2)===CURM.slice(0,4)?CURM:p.slice(2)+'-12'):span()[1];
@@ -224,7 +227,7 @@ function rOverview(){
  const mx=Math.max(1,...md.map(x=>Math.max(x.i,x.e)));
  const chart=`<div class="chart" role="list">${md.map(x=>`<button class="col${p==='m:'+x.m?' on':''}" data-m="${x.m}" role="listitem" title="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}, прибыль ${usd(x.i-x.e)}" aria-label="${mLabel(x.m)}: доход ${usd(x.i)}, расходы ${usd(x.e)}"><div class="bars"><i class="bi" style="height:${x.i/mx*100}%"></i>${S.plat==='all'?`<i class="bx" style="height:${x.e/mx*100}%"></i>`:''}</div><small>${MON[+x.m.slice(5)-1]}</small></button>`).join('')}</div>
   <div class="legend"><span><i style="background:var(--acc)"></i>Доход чистыми</span>${S.plat==='all'?'<span><i style="background:var(--exp)"></i>Расходы</span>':''}<span>Нажмите на месяц, чтобы открыть его</span></div>`;
- let h=`<section class="hero"><div><div class="lbl">${S.plat==='all'?'Чистая прибыль':'Доход чистыми'} ${pl}</div><div class="big ${prof<0?'neg':''}">${usd(prof)}</div><div class="sub">${uzs(profU)}</div>${cmp}
+ let h=`<section class="hero"><div><div class="lbl">${S.plat==='all'?'Чистая прибыль':'Доход чистыми'} ${pl}</div><div class="big ${prof<0?'neg':''}">${usd(prof)}</div><div class="sub">${uzs(profU)}</div>${cmp}${adj}
   ${S.plat!=='all'?`<p class="hint">Выбрана площадка ${esc(plat(S.plat).name)}: расходы не делятся по площадкам, поэтому здесь только доход.</p>`:''}</div><div>${chart}</div></section>`;
  h+=`<div class="kpis">
   <div class="kpi"><span>Доход чистыми</span><b>${usd(a.inc)}</b><em>${uzs(a.incU)}</em></div>
@@ -247,7 +250,7 @@ function rOverview(){
  const upH=(live.map(b=>upRow(b,'живут до '+dd(b.checkOut)))+next.map(b=>upRow(b,dd(b.checkIn)+' – '+dd(b.checkOut))).join(''))||'<p class="hint">Будущих заездов пока нет.</p>';
  const dt=debt().tot;
  if(dt)h+=`<div class="note">Долг по комиссиям: <b class="neg">${usd(dt)}</b> — <a href="#scheta">посмотреть и отметить оплату</a></div>`;
- h+=`<div class="grid2 gwrap">${breakEven(p,a)}<section class="card"><h2>По площадкам</h2>${plats}</section><section class="card"><h2>По квартирам</h2>${aptT}</section>
+ h+=`<div class="grid2 gwrap">${breakEven(p,a)}${adjCard}<section class="card"><h2>По площадкам</h2>${plats}</section><section class="card"><h2>По квартирам</h2>${aptT}</section>
   ${S.plat==='all'?`<section class="card"><h2>Расходы по категориям</h2>${catH}</section>`:''}<section class="card"><h2>Сейчас и скоро</h2>${upH}</section></div>
   <p class="hint" style="margin-top:20px">Бронь на стыке месяцев делится пропорционально ночам: 4 ночи с 30-го по 3-е — по 2 ночи и по половине суммы в каждый месяц. Загрузка считается от числа ночей во всех выбранных квартирах.</p>`;
  return h}
@@ -278,7 +281,7 @@ function rSettings(){
  if(!S.draft){S.draft=JSON.parse(JSON.stringify(S.settings));S.draft.categories=S.draft.categories.map(c=>({o:c,name:c}))}const d=S.draft,dis=S.canWrite?'':' disabled';
  const usedA=id=>S.bookings.some(b=>b.apt===id)||S.expenses.some(e=>e.apt===id);
  const usedP=id=>S.bookings.some(b=>b.platform===id);
- const usedAcc=id=>S.bookings.some(b=>b.acc===id||b.feeAcc===id)||S.expenses.some(e=>e.acc===id)||S.transfers.some(t=>t.from===id||t.to===id);
+ const usedAcc=id=>S.bookings.some(b=>b.acc===id||b.feeAcc===id)||S.feepay.some(f=>f.acc===id)||S.expenses.some(e=>e.acc===id)||S.transfers.some(t=>t.from===id||t.to===id);
  const NO=' disabled title="Уже используется в записях — удалить нельзя, можно переименовать"';
  return`<div class="toolbar"><h1>Настройки</h1></div><div class="grid2">
  <section class="card"><h2>Квартиры</h2>${d.apartments.map((a,i)=>`<div class="aptrow"><input data-l="apartments" data-i="${i}" data-f="name" value="${esc(a.name)}" placeholder="Например «Чиланзар 2-к»" aria-label="Название квартиры"><button class="btn del" data-rm="apartments" data-i="${i}"${usedA(a.id)?NO:''}>Удалить</button></div>`).join('')}
@@ -315,7 +318,8 @@ function balances(){
  const B={};for(const a of S.settings.accounts)B[a.id]={...a,bal:+a.open||0,miss:0};
  const add=(id,amt,cur,r)=>{const a=B[id];if(!a||!amt)return;let v=amt;if(cur!==a.cur){if(!r){a.miss++;return}v=cur==='UZS'?amt/r:amt*r}a.bal+=v};
  let none=0;
- for(const b of S.bookings){if(b.acc)add(b.acc,+b.amount||0,b.currency,rateB(b));else none++;if(b.feePaid&&b.feeAcc)add(b.feeAcc,-calc(b).fee,'USD',rateB(b))}
+ for(const b of S.bookings){if(b.acc)add(b.acc,+b.amount||0,b.currency,rateB(b));else none++;if(b.feePaid&&b.feeAcc&&!b.feePayId)add(b.feeAcc,-calc(b).fee,'USD',rateB(b))}
+ for(const f of S.feepay){const a=B[f.acc];if(a)a.bal-=a.cur==='UZS'?(+f.uzs||0):(+f.usd||0)}
  for(const e of S.expenses){if(e.acc)add(e.acc,-(+e.amount||0),e.currency,rateE(e));else none++}
  for(const t of S.transfers){if(B[t.from])B[t.from].bal-=+t.sent||0;if(B[t.to])B[t.to].bal+=+t.recv||0}
  return{B,none}}
@@ -337,6 +341,60 @@ function breakEven(p,a){
   return`<div class="be"><div class="top"><b>${esc(x.name)}</b><span class="${cls}">${txt}</span></div><div class="track"><i style="width:${Math.min(100,pctv*100)}%;background:${pctv>=1?'var(--pos)':'var(--acc)'}"></i></div><div class="hint">Расходы ${usd(r.exp)} · сдано ${r.n} ноч. · чистыми ${avg?usd(avg):'—'} за ночь${src}</div></div>`}).join('');
  return`<section class="card"><h2>Окупаемость квартир</h2>${rows}<p class="hint">Сколько ночей нужно сдать по средней чистой цене ночи, чтобы покрыть расходы квартиры за период. Общие расходы без квартиры сюда не входят.</p></section>`}
 
+
+function fxEvents(){
+ const isU=id=>accOf(id)?.cur==='UZS',st={},ev=[],r0=S.rates[0]?.rate||0;
+ for(const a of S.settings.accounts)if(a.cur==='UZS'){const u=+a.open||0;st[a.id]={u,c:r0?u/r0:0}}
+ const avg=(s,d)=>s&&s.u>0&&s.c>0?s.u/s.c:rateOn(d);
+ const L=[];
+ for(const b of S.bookings)if(b.acc&&isU(b.acc)){const r=rateB(b),a=+b.amount||0;L.push(b.currency==='UZS'?{d:b.checkIn,o:0,in:b.acc,u:a,c:r?a/r:0}:{d:b.checkIn,o:0,in:b.acc,u:a*r,c:a})}
+ for(const e of S.expenses)if(e.acc&&isU(e.acc)){const a=+e.amount||0;L.push({d:e.date,o:1,out:e.acc,u:e.currency==='UZS'?a:a*rateE(e)})}
+ for(const t of S.transfers){if(isU(t.from))L.push({d:t.date,o:1,x:t});else if(isU(t.to))L.push({d:t.date,o:0,in:t.to,u:+t.recv||0,c:+t.sent||0})}
+ for(const f of S.feepay)if(isU(f.acc))L.push({d:f.date,o:1,f});
+ L.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.o-b.o);
+ const take=(id,u,d)=>{const s=st[id];if(!s)return u/(rateOn(d)||1);const c=u/(avg(s,d)||1);s.u-=u;s.c-=c;if(s.u<=0.5){s.u=Math.max(0,s.u);s.c=0}return c};
+ for(const x of L){
+  if(x.in){const s=st[x.in];if(s){s.u+=x.u;s.c+=x.c}}
+  else if(x.out)take(x.out,x.u,x.d);
+  else if(x.x){const t=x.x,cost=take(t.from,+t.sent||0,t.d||x.d);
+   if(isU(t.to)){const s=st[t.to];if(s){s.u+=+t.recv||0;s.c+=cost}}
+   else if(accOf(t.to)){const v=(+t.recv||0)-cost;ev.push({d:x.d,v,t:`Обмен ${uzs(+t.sent)} → ${usd(+t.recv)} (по ${Math.round(+t.sent/(+t.recv||1)).toLocaleString('ru-RU')} сум за $). По курсам поступления этих сумов было бы ${usd(cost)}`})}}
+  else if(x.f){const f=x.f,cost=take(f.acc,+f.uzs||0,x.d),v=(+f.usd||0)-cost;ev.push({d:x.d,v,t:`Комиссия ${usd(+f.usd)} оплачена сумами: ${uzs(+f.uzs)}. По курсам поступления этих сумов это ${usd(cost)}`})}}
+ return ev}
+function corrEvents(){return S.feepay.map(f=>({d:f.date,v:(+f.calc||0)-(+f.usd||0),t:`Счёт площадки ${usd(+f.usd)}, по расчёту ${usd(+f.calc)}`})).filter(x=>Math.abs(x.v)>=0.005)}
+function openPay(k){
+ const L=debt().g[k]?.L||[];if(!L.length)return;const A=S.settings.accounts;
+ cur={kind:'p',k,isNew:true};
+ $('#dlg').innerHTML=`<h3>Оплата комиссии · ${mLabel(k)}</h3><form id="frm" class="f" novalidate>
+ <label>Дата оплаты<input type="date" name="date" value="${TODAY}"></label>
+ <label>Со счёта<select name="acc">${A.map(a=>`<option value="${esc(a.id)}"${a.id==='visa'?' selected':''}>${esc(a.name)} (${a.cur})</option>`).join('')}</select></label>
+ <div class="w"><div class="hint" style="margin-bottom:4px">Какие брони оплачиваете (можно не все — остальные останутся в долге)</div>${L.map(b=>`<label class="chk"><input type="checkbox" name="bk" value="${esc(b.id)}" checked> ${esc(aptName(b.apt))} · ${dd(b.checkIn)}–${dd(b.checkOut)} · ${usd(calc(b).fee)}</label>`).join('')}</div>
+ <label>Сумма по счёту площадки, $<input type="number" name="usd" step="0.01" min="0" inputmode="decimal"></label><span class="hint" id="ch" style="align-self:end"></span>
+ <label class="uz">Курс на дату оплаты<input type="number" name="rate" step="0.01" min="0" inputmode="decimal"></label>
+ <label class="uz">Списано сумов<input type="number" name="uzs" step="1" min="0" inputmode="decimal"></label></form>
+ <div class="prev" id="pv"></div><div class="err" id="fe"></div>
+ <div class="acts"><span></span><div><button class="btn" id="dCan">Отмена</button><button class="btn pri" id="dSave">Оплачено</button></div></div>`;
+ $('#ov').classList.add('on');updPay()}
+function updPay(src){
+ const F=$('#frm'),v=vals(),ids=v.bk||[],calcS=S.bookings.filter(b=>ids.includes(b.id)).reduce((s,b)=>s+calc(b).fee,0);
+ if(src!=='usd'&&!F.usd.dataset.t)F.usd.value=calcS?calcS.toFixed(2):'';
+ const uzA=accOf(v.acc)?.cur==='UZS';for(const el of F.querySelectorAll('.uz'))el.style.display=uzA?'':'none';
+ if(uzA){if(src!=='rate'&&!F.rate.dataset.t)F.rate.value=rateOn(v.date||TODAY)||'';if(src!=='uzs'&&!F.uzs.dataset.t&&+F.rate.value)F.uzs.value=Math.round(+F.usd.value*+F.rate.value)||''}
+ const u=+F.usd.value||0,d=calcS-u;$('#ch').textContent=`По расчёту: ${usd(calcS)}`;
+ $('#pv').innerHTML=!ids.length?'Отметьте хотя бы одну бронь.':`Оплата ${usd(u)} за ${ids.length} брон.${Math.abs(d)>=0.005?` · корректировка комиссии: <b class="${d<0?'neg':'pos'}">${d<0?'−':'+'}${usd(Math.abs(d))}</b> (${d<0?'заплатили больше расчёта':'заплатили меньше расчёта'})`:''}${uzA&&+F.uzs.value&&u?`<br>Курс оплаты: ${Math.round(+F.uzs.value/u).toLocaleString('ru-RU')} сум за $`:''}`}
+async function savePay(){
+ const v=vals(),fe=$('#fe'),ids=v.bk||[],uzA=accOf(v.acc)?.cur==='UZS',usdV=+v.usd,uzsV=+v.uzs;
+ if(!ids.length)return fe.textContent='Отметьте хотя бы одну бронь.';if(!v.date)return fe.textContent='Укажите дату.';
+ if(!(usdV>0))return fe.textContent='Укажите сумму по счёту площадки.';if(uzA&&!(uzsV>0))return fe.textContent='Укажите, сколько сумов списано.';
+ const L=S.bookings.filter(b=>ids.includes(b.id)),calcS=L.reduce((s,b)=>s+calc(b).fee,0);
+ busy=true;$('#dSave').disabled=true;
+ try{const r=await db.collection('feepay').add({date:v.date,acc:v.acc,usd:usdV,uzs:uzA?uzsV:0,rate:uzA?(+v.rate||0):0,calc:+calcS.toFixed(2),ids,updated:Date.now()});
+  for(const b of L){const{id,_l,...rest}=b;await db.doc('bookings/'+id).set({...rest,feePaid:true,feePayId:r.id,feeAcc:v.acc,feeDate:v.date})}
+  close();toast('Оплата комиссии записана')}catch(e){fail(e)}finally{busy=false;const b=$('#dSave');if(b)b.disabled=false}}
+async function delPay(btn){
+ if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Точно отменить?';return}
+ const id=btn.dataset.fpd;try{for(const b of S.bookings.filter(x=>x.feePayId===id)){const{id:bid,_l,feePaid,feePayId,feeAcc,feeDate,...rest}=b;await db.doc('bookings/'+bid).set({...rest,feePaid:false})}
+  await db.doc('feepay/'+id).delete();toast('Оплата отменена — брони снова в долге')}catch(e){fail(e)}}
 function rAccounts(){
  const{B,none}=balances(),d=debt();const A=Object.values(B);
  const tU=A.reduce((s,a)=>s+(a.cur==='USD'?a.bal:0),0),tZ=A.reduce((s,a)=>s+(a.cur==='UZS'?a.bal:0),0);
@@ -345,8 +403,10 @@ function rAccounts(){
  <div class="chips" style="margin-top:12px"><div class="chip"><span>Всего в долларах</span><b>${usd(tU)}</b></div><div class="chip"><span>Всего в сумах</span><b>${uzs(tZ)}</b></div>${d.tot?`<div class="chip"><span>Долг по комиссиям</span><b class="neg">${usd(d.tot)}</b></div>`:''}</div>
  <p class="hint">Остаток = начальный остаток (в настройках) + оплаты броней − расходы − оплаченные комиссии ± переводы. ${none?`Записей без счёта: ${none} — они в остатки не попадают; укажите счёт в самой записи.`:''}</p>`;
  const ks=Object.keys(d.g).sort();
- h+=`<section class="card"><h2>Долг по комиссиям</h2>${ks.length?ks.map(k=>`<div class="be"><div class="top"><b>${mLabel(k)}</b><b class="neg">${usd(d.g[k].sum)}</b></div><div class="hint">${d.g[k].L.length} брон. (по дате выезда): ${d.g[k].L.map(b=>esc(aptName(b.apt))+' '+dd(b.checkIn)+'–'+dd(b.checkOut)).join(', ')}</div>${S.canWrite?`<div class="acts" style="justify-content:flex-start"><div><select data-pa="${k}" aria-label="С какого счёта оплачено">${S.settings.accounts.map(a=>`<option value="${esc(a.id)}"${a.id==='visa'?' selected':''}>${esc(a.name)}</option>`).join('')}</select><button class="btn" data-pay="${k}">Отметить оплаченным</button></div></div>`:''}</div>`).join(''):'<p class="hint">Неоплаченных комиссий нет.</p>'}
+ h+=`<section class="card"><h2>Долг по комиссиям</h2>${ks.length?ks.map(k=>`<div class="be"><div class="top"><b>${mLabel(k)}</b><b class="neg">${usd(d.g[k].sum)}</b></div><div class="hint">${d.g[k].L.length} брон. (по дате выезда): ${d.g[k].L.map(b=>esc(aptName(b.apt))+' '+dd(b.checkIn)+'–'+dd(b.checkOut)).join(', ')}</div>${S.canWrite?`<div class="acts" style="justify-content:flex-start"><button class="btn pri" data-pay="${k}">Оплатить комиссию</button></div>`:''}</div>`).join(''):'<p class="hint">Неоплаченных комиссий нет.</p>'}
  <p class="hint">Сюда попадают брони площадок, где в настройках отмечено «комиссию плачу сам позже» (по умолчанию Booking).</p></section>`;
+ const FP=[...S.feepay].sort((a,b)=>a.date<b.date?1:-1);
+ if(FP.length)h+=`<section class="card"><h2>Оплаты комиссий</h2><div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th>Счёт</th><th class="n">Оплачено</th><th class="n">По расчёту</th><th class="n">Курс</th><th></th></tr></thead><tbody>${FP.map(f=>{const a=accOf(f.acc);return`<tr><td><b>${dd(f.date)}.${f.date.slice(0,4)}</b><div class="hint">${(f.ids||[]).length} брон.</div></td><td>${esc(a?.name||'—')}</td><td class="n"><b>${usd(+f.usd)}</b>${+f.uzs?`<div class="hint">${uzs(+f.uzs)}</div>`:''}</td><td class="n">${usd(+f.calc)}</td><td class="n">${+f.uzs&&+f.usd?Math.round(f.uzs/f.usd).toLocaleString('ru-RU'):'—'}</td><td class="n">${S.canWrite?`<button class="btn del" data-fpd="${esc(f.id)}">Отменить</button>`:''}</td></tr>`}).join('')}</tbody></table></div></section>`;
  const T=[...S.transfers].sort((a,b)=>a.date<b.date?1:-1);
  h+=`<section class="card"><h2>Переводы</h2>${T.length?`<div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th>Откуда</th><th>Куда</th><th class="n">Списано</th><th class="n">Зачислено</th><th>Заметка</th></tr></thead><tbody>${T.map(t=>{const f=accOf(t.from),to=accOf(t.to);return`<tr class="click" data-t="${esc(t.id)}" tabindex="0"><td><b>${dd(t.date)}.${t.date.slice(0,4)}</b></td><td>${esc(f?.name||'—')}</td><td>${esc(to?.name||'—')}</td><td class="n">${money(+t.sent,f?.cur)}</td><td class="n">${money(+t.recv,to?.cur)}</td><td>${esc(t.note||'')}</td></tr>`}).join('')}</tbody></table></div>`:'<p class="hint">Переводов пока нет. Например, вывод с Payoneer на Visa: списано 500 $, зачислено 480 $.</p>'}</section>`;
  return h}
@@ -388,9 +448,6 @@ function openT(t){
  <div class="prev" id="pv"></div><div class="err" id="fe"></div>
  <div class="acts">${!isNew&&S.canWrite?'<button class="btn del" id="dDel">Удалить</button>':'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Добавить':'Сохранить'}</button>`:''}</div></div>`;
  $('#ov').classList.add('on');upd()}
-async function payMonth(k,acc){
- const L=debt().g[k]?.L||[];if(!L.length)return;
- try{for(const b of L){const{id,_l,...rest}=b;await db.doc('bookings/'+id).set({...rest,feePaid:true,feeAcc:acc,feeDate:TODAY})}toast('Комиссии за '+mLabel(k)+' отмечены оплаченными')}catch(e){fail(e)}}
 
 function render(){
  for(const a of document.querySelectorAll('#tabs a'))a.classList.toggle('on',a.dataset.t===S.tab);
@@ -416,7 +473,7 @@ function openB(b){
  b=b||{apt:S.apt!=='all'?S.apt:st.apartments[0]?.id,platform:S.plat!=='all'?S.plat:st.platforms[0]?.id,currency:'USD',checkIn:TODAY,checkOut:addD(TODAY,1),acc:null,feePaid:false,amount:'',rate:'',feePct:null,guest:'',note:''};
  if(b.feePct==null)b.feePct=+plat(b.platform).fee||0;
  if(b.acc==null)b.acc=plat(b.platform).acc||'';
- cur={kind:'b',id:b.id,isNew};
+ cur={kind:'b',id:b.id,isNew,pay:!!b.feePayId};
  $('#dlg').innerHTML=`<h3>${isNew?'Новая бронь':'Бронь'}</h3><form id="frm" class="f" novalidate>
  <label class="w">Площадка${seg('platform',[...st.platforms.map(x=>[x.id,x.name]),...(st.platforms.some(x=>x.id===b.platform)?[]:[[b.platform,plat(b.platform).name]])],b.platform)}</label>
  <label class="w">Квартира${aptSel(b.apt)}</label>
@@ -428,7 +485,7 @@ function openB(b){
  <span class="hint w" id="ah"></span><span class="hint w" id="rh"></span>
  <label>Комиссия, %<input type="number" name="feePct" step="0.1" min="0" value="${esc(b.feePct)}"></label>
  <label>Деньги пришли на${accSel('acc',b.acc)}</label>
- <label class="w chk" id="fpw"><input type="checkbox" name="feePaid"${b.feePaid?' checked':''}> Комиссия площадке уже оплачена</label>
+ ${b.feePayId?`<span class="hint w">Комиссия оплачена ${dd(b.feeDate)} — платёж на вкладке «Счета». Чтобы вернуть её в долг, отмените там платёж.</span><span id="fpw" hidden></span>`:`<label class="w chk" id="fpw"><input type="checkbox" name="feePaid"${b.feePaid?' checked':''}> Комиссия площадке уже оплачена</label>`}
  <label class="w" id="fpa">Комиссию оплатил со счёта${accSel('feeAcc',b.feeAcc||'visa')}</label>
  <label>Гость<input name="guest" value="${esc(b.guest)}" placeholder="Имя, необязательно"></label>
  <label>Заметка<input name="note" value="${esc(b.note)}" placeholder="Необязательно"></label></form>
@@ -436,13 +493,14 @@ function openB(b){
  <div class="acts">${!isNew&&S.canWrite?'<button class="btn del" id="dDel">Удалить</button>':'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Добавить':'Сохранить'}</button>`:''}</div></div>`;
  $('#ov').classList.add('on');upd();$('#frm').querySelector('input[name=amount]').focus();
 }
-function vals(){const f=$('#frm');const o={};for(const el of f.elements){if(!el.name)continue;if(el.type==='radio'){if(el.checked)o[el.name]=el.value}else if(el.type==='checkbox')o[el.name]=el.checked;else o[el.name]=el.value}return o}
+function vals(){const f=$('#frm');const o={};for(const el of f.elements){if(!el.name)continue;if(el.type==='radio'){if(el.checked)o[el.name]=el.value}else if(el.type==='checkbox'){if(el.name==='bk'){(o.bk||(o.bk=[]));if(el.checked)o.bk.push(el.value)}else o[el.name]=el.checked}else o[el.name]=el.value}return o}
 function upd(){
  if(!cur)return;const v=vals();const pv=$('#pv');
+ if(cur.kind==='p')return updPay();
  if(cur.kind==='t'){const f=accOf(v.from),t=accOf(v.to);pv.innerHTML=v.from===v.to?'Выберите разные счета.':(+v.sent&&+v.recv&&f?.cur===t?.cur?`Комиссия за перевод: <b>${money(+v.sent-+v.recv,f.cur)}</b> (${((1-(+v.recv)/(+v.sent))*100).toFixed(1)}%)`:'Введите обе суммы.');return}
  const rd=cur.kind==='b'?v.checkIn:v.date,ar=rateOn(rd||TODAY);
  $('#rh').textContent=+v.rate?'Курс введён вручную — авто-курс из вкладки «Курсы» для этой записи не используется.':ar?`Пусто — возьмём курс из вкладки «Курсы» на ${dd(rd)}: ${ar.toLocaleString('ru-RU')} сум.`:'Курсов ещё нет: введите курс здесь или добавьте его во вкладке «Курсы».';
- if(cur.kind==='b'){const P0=plat(v.platform),sh=P0.later&&+v.feePct>0;$('#fpw').style.display=sh?'':'none';$('#fpa').style.display=sh&&v.feePaid?'':'none';$('#ah').textContent=hintP(v.platform)+(sh?' Комиссию вы платите площадке сами — пока не отметите оплату, она числится в долге.':'');const c=calc({...v,amount:+v.amount,rate:+v.rate||0,feePct:+v.feePct});
+ if(cur.kind==='b'){const P0=plat(v.platform),sh=P0.later&&+v.feePct>0;$('#fpw').style.display=sh?'':'none';$('#fpa').style.display=sh&&v.feePaid&&!cur.pay?'':'none';$('#ah').textContent=hintP(v.platform)+(sh?' Комиссию вы платите площадке сами — пока не отметите оплату, она числится в долге.':'');const c=calc({...v,amount:+v.amount,rate:+v.rate||0,feePct:+v.feePct});
   pv.innerHTML=c.n&&+v.amount?`${c.n} ноч. · ${v.currency==='UZS'?'= '+usd(c.g)+' · ':''}комиссия ${usd(c.fee)}<br>Чистыми: <b>${usd(c.net)}</b> · ${uzs(c.netU)} · ${usd(c.net/c.n)} за ночь`:'Введите даты и сумму — здесь появится расчёт.'}
  else{const c=calcE({...v,rate:+v.rate||0});pv.innerHTML=+v.amount?`В долларах: <b>${usd(c.u)}</b> · в сумах: ${uzs(c.z)}`:'Введите сумму — здесь появится пересчёт.'}
 }
@@ -474,7 +532,7 @@ async function save(){
  if(cur.kind==='b'){if(!v.checkIn||!v.checkOut||v.checkOut<=v.checkIn)return fe.textContent='Дата выезда должна быть позже даты заезда.';
   if(!v.apt)return fe.textContent='Добавьте квартиру в настройках.';
   doc={apt:v.apt,platform:v.platform,checkIn:v.checkIn,checkOut:v.checkOut,currency:v.currency,amount:amt,rate,feePct:+v.feePct||0,acc:v.acc||'',guest:v.guest.trim().slice(0,120),note:v.note.trim().slice(0,300),updated:Date.now()};
-  const P0=plat(v.platform);if(P0.later&&doc.feePct>0){const o=S.bookings.find(x=>x.id===cur.id);doc.feePaid=!!v.feePaid;if(doc.feePaid){doc.feeAcc=v.feeAcc||'';doc.feeDate=o?.feeDate||TODAY}}col='bookings'}
+  const P0=plat(v.platform),o0=S.bookings.find(x=>x.id===cur.id);if(o0?.feePayId){doc.feePaid=true;doc.feePayId=o0.feePayId;doc.feeAcc=o0.feeAcc;doc.feeDate=o0.feeDate}else if(P0.later&&doc.feePct>0){const o=o0;doc.feePaid=!!v.feePaid;if(doc.feePaid){doc.feeAcc=v.feeAcc||'';doc.feeDate=o?.feeDate||TODAY}}col='bookings'}
  else{if(!v.date)return fe.textContent='Укажите дату.';doc={date:v.date,apt:v.apt||'',category:v.category,currency:v.currency,amount:amt,rate,acc:v.acc||'',note:v.note.trim().slice(0,300),updated:Date.now()};col='expenses'}}
  busy=true;$('#dSave').disabled=true;
  try{if(cur.isNew)await db.collection(col).add(doc);else await db.doc(col+'/'+cur.id).set(doc);
@@ -499,16 +557,17 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.name==='currency'&&cur?.kind==='e'&&cur.isNew){const a=accOf(F.acc.value);if(a&&a.cur!==t.value){const m=S.settings.accounts.find(x=>x.cur===t.value&&/нал|cash/i.test(x.name+x.id))||S.settings.accounts.find(x=>x.cur===t.value);if(m)F.acc.value=m.id}}upd()}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='fQ'){S.q=t.value;const pos=t.selectionStart;render();const n=$('#fQ');if(n){n.focus();n.setSelectionRange(pos,pos)}}
- else if(t.closest('#frm')){upd();$('#fe').textContent=''}
+ else if(t.closest('#frm')){if(cur?.kind==='p'&&['usd','rate','uzs'].includes(t.name)){t.dataset.t=1;if(t.name==='rate')$('#frm').uzs.dataset.t='';updPay(t.name)}else upd();$('#fe').textContent=''}
  else if(t.dataset.l){const L=S.draft[t.dataset.l],i=+t.dataset.i;if(t.dataset.f)L[i][t.dataset.f]=t.type==='checkbox'?t.checked:t.value;else L[i]=t.value;S.dirty=true}});
 document.addEventListener('click',e=>{
- if(e.target.closest('#ov')){if(e.target.id==='ov')close();else{const b=e.target.closest('button');if(!b)return;if(b.id==='dCan')close();else if(b.id==='dSave')save();else if(b.id==='dDel')del(b)}return}
+ if(e.target.closest('#ov')){if(e.target.id==='ov')close();else{const b=e.target.closest('button');if(!b)return;if(b.id==='dCan')close();else if(b.id==='dSave')(cur?.kind==='p'?savePay():save());else if(b.id==='dDel')del(b)}return}
  const t=e.target.closest('button,tr.click');if(!t)return;
  if(t.classList.contains('col')){S.period='m:'+t.dataset.m;store.set('period',S.period);render();return}
  if(t.dataset.b){openB(S.bookings.find(x=>x.id===t.dataset.b));return}
  if(t.dataset.nb){const[a,d]=t.dataset.nb.split('|');openB({apt:a,platform:S.plat!=='all'?S.plat:S.settings.platforms[0]?.id,currency:'USD',checkIn:d,checkOut:addD(d,1),amount:'',rate:'',feePct:null,acc:null,feePaid:false,guest:'',note:''});cur.isNew=true;$('#dlg h3').textContent='Новая бронь';const del=$('#dDel');if(del)del.remove();$('#dSave').textContent='Добавить';return}
  if(t.dataset.cm){S.calM=shiftM(S.calM||(per()[0]==='m'?per().slice(2):CURM),+t.dataset.cm);render();return}
- if(t.dataset.pay){payMonth(t.dataset.pay,document.querySelector(`[data-pa="${t.dataset.pay}"]`).value);return}
+ if(t.dataset.pay){openPay(t.dataset.pay);return}
+ if(t.dataset.fpd){delPay(t);return}
  if(t.id==='addT'){openT();return}
  if(t.dataset.t&&t.tagName==='TR'){openT(S.transfers.find(x=>x.id===t.dataset.t));return}
  if(t.dataset.e){openE(S.expenses.find(x=>x.id===t.dataset.e));return}
@@ -523,7 +582,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.rd)delRate(t);
  else if(t.id==='sReset'){S.draft=null;S.dirty=false;render()}
  else if(t.id==='sSave')saveSettings()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close();if(e.key==='Enter'){const r=e.target.closest?.('tr.click');if(r)r.click();else if(e.target.closest?.('#frm')&&e.target.tagName==='INPUT'){e.preventDefault();save()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close();if(e.key==='Enter'){const r=e.target.closest?.('tr.click');if(r)r.click();else if(e.target.closest?.('#frm')&&e.target.tagName==='INPUT'){e.preventDefault();cur?.kind==='p'?savePay():save()}}});
 async function saveSettings(){
  const d=S.draft,err=$('#sErr'),old=S.settings;
  const ap=d.apartments.map(a=>({id:a.id,name:String(a.name||'').trim().slice(0,60)}));
@@ -575,6 +634,7 @@ db.doc('settings/main').onSnapshot(s=>{S.settings=norm(s.exists?s.data():null);r
 db.collection('bookings').onSnapshot(s=>{S.bookings=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('expenses').onSnapshot(s=>{S.expenses=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('transfers').onSnapshot(s=>{S.transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()});
+db.collection('feepay').onSnapshot(s=>{S.feepay=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('rates').onSnapshot(s=>{S.rates=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.date&&+r.rate>0).sort((a,b)=>a.date<b.date?-1:1);render()});
 
 function showAuth(){$('#auth').classList.add('on');setTimeout(()=>$('#aform').email.focus(),50)}
@@ -595,5 +655,6 @@ $('#aform').addEventListener('submit',async e=>{e.preventDefault();const f=e.tar
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.email&&!cur)db.load().catch(()=>{})});
 setInterval(()=>{if(!document.hidden&&S.email&&!cur)db.load().catch(()=>{})},60000);
 route();start();
+if('serviceWorker' in navigator)navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister())).catch(()=>{});
 }
 </script></body></html>

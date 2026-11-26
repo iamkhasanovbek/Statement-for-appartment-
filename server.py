@@ -30,7 +30,7 @@ PORT = int(ENV.get('PORT') or 8765)
 HOST = ENV.get('HOST') or ('0.0.0.0' if os.environ.get('PORT') else '127.0.0.1')
 ALLOW_SIGNUP = (ENV.get('ALLOW_SIGNUP') or 'true').lower() != 'false'
 SESSION_DAYS = 30
-COLLECTIONS = {'settings', 'bookings', 'expenses', 'rates', 'transfers'}
+COLLECTIONS = {'settings', 'bookings', 'expenses', 'rates', 'transfers', 'feepay'}
 MAX_BODY = 256 * 1024
 
 if not URL or not TOKEN:
@@ -105,6 +105,7 @@ def limited(key):
 EMAIL = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
 DOC_ID = re.compile(r'^[A-Za-z0-9_.:-]{1,80}$')
 INDEX = os.path.join(ROOT, 'index.html')
+STATIC = {}  # файлы для установки как приложение — пока отключены
 
 class BadRequest(Exception):
     def __init__(self, code, msg): super().__init__(msg); self.code = code
@@ -161,6 +162,16 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json({'error': 'Нужен JSON.'}, 415)
                 return self.api(m, path)
             if m not in ('GET', 'HEAD'): return self.send_json({'error': 'Метод не поддерживается.'}, 405)
+            if path in STATIC:
+                fname, ctype = STATIC[path]
+                data = open(os.path.join(ROOT, fname), 'rb').read()
+                self.send_response(200)
+                self.send_header('Content-Type', ctype)
+                self.send_header('Content-Length', str(len(data)))
+                self.send_header('Cache-Control', 'no-cache' if fname == 'sw.js' else 'public, max-age=86400')
+                self.end_headers()
+                if m == 'GET': self.wfile.write(data)
+                return
             if path != '/' and path != '/index.html':
                 return self.send_json({'error': 'Не найдено.'}, 404)
             data = open(INDEX, 'rb').read()
