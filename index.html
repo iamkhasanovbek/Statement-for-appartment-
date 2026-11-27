@@ -148,7 +148,7 @@ const DEFP=[{id:'airbnb',name:'Airbnb',fee:4,later:false,acc:'payoneer'},{id:'bo
 const DEFA=[{id:'payoneer',name:'Payoneer',cur:'USD',open:0},{id:'visa',name:'Visa карта',cur:'USD',open:0},{id:'cashusd',name:'Наличные $',cur:'USD',open:0},{id:'cashuzs',name:'Наличные сум',cur:'UZS',open:0}];
 const DEF={apartments:[{id:'a1',name:'Квартира 1'},{id:'a2',name:'Квартира 2'},{id:'a3',name:'Квартира 3'},{id:'a4',name:'Квартира 4'}],platforms:DEFP,categories:CATS,accounts:DEFA};
 const norm=d=>{const s={...DEF,...(d||{})};if(!Array.isArray(s.platforms)||!s.platforms.length)s.platforms=[{...DEFP[0],fee:+(d?.payoneerPct??4)},{...DEFP[1],fee:+(d?.bookingPct??15)},DEFP[2]];if(!Array.isArray(s.categories)||!s.categories.length)s.categories=CATS;if(!Array.isArray(s.accounts))s.accounts=DEFA;s.platforms=s.platforms.map(x=>{const d=DEFP.find(y=>y.id===x.id);return{...x,later:x.later??(d?d.later:false),acc:x.acc??(d?d.acc:'')}});return s};
-const S={settings:DEF,bookings:[],expenses:[],rates:[],transfers:[],feepay:[],calM:null,got:{},canWrite:true,tab:'obzor',period:null,apt:'all',plat:'all',cat:'all',q:'',draft:null,dirty:false};
+const S={settings:DEF,bookings:[],expenses:[],rates:[],transfers:[],feepay:[],owner:[],loans:[],loanpay:[],calM:null,got:{},canWrite:true,tab:'obzor',period:null,apt:'all',plat:'all',cat:'all',q:'',draft:null,dirty:false};
 let db=null;
 const store={get(k){try{return localStorage.getItem('rent.'+k)}catch(e){return null}},set(k,v){try{localStorage.setItem('rent.'+k,v)}catch(e){}}};
 for(const k of ['period','apt','plat'])S[k]=store.get(k)||S[k];
@@ -199,13 +199,13 @@ function periods(){const ms=new Set([CURM]);const ys=new Set([CURM.slice(0,4)]);
 
 function renderFilters(){
  if(S.tab==='nastroyki'||S.tab==='kursy'){$('#filters').innerHTML='';return}
- if(S.tab==='scheta'||S.tab==='kalendar'){$('#filters').innerHTML=`<select id="fA" aria-label="Квартира"><option value="all">Все квартиры</option>${S.settings.apartments.map(a=>`<option value="${esc(a.id)}"${S.apt===a.id?' selected':''}>${esc(a.name||'Без названия')}</option>`).join('')}</select>`+(S.tab==='kalendar'?`<select id="fL" aria-label="Площадка"><option value="all">Все площадки</option>${S.settings.platforms.map(x=>`<option value="${esc(x.id)}"${S.plat===x.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'');return}
+ if(S.tab==='kalendar'){$('#filters').innerHTML=`<select id="fA" aria-label="Квартира"><option value="all">Все квартиры</option>${S.settings.apartments.map(a=>`<option value="${esc(a.id)}"${S.apt===a.id?' selected':''}>${esc(a.name||'Без названия')}</option>`).join('')}</select>`+(S.tab==='kalendar'?`<select id="fL" aria-label="Площадка"><option value="all">Все площадки</option>${S.settings.platforms.map(x=>`<option value="${esc(x.id)}"${S.plat===x.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`:'');return}
  const{ms,ys}=periods();const p=per();
  let h=`<select id="fP" aria-label="Период"><option value="all"${p==='all'?' selected':''}>За всё время</option>`;
  h+=ys.map(y=>`<option value="y:${y}"${p==='y:'+y?' selected':''}>${y} год</option>`).join('');
  h+=ms.map(m=>`<option value="m:${m}"${p==='m:'+m?' selected':''}>${mLabel(m)}</option>`).join('')+'</select>';
  h+=`<select id="fA" aria-label="Квартира"><option value="all">Все квартиры</option>${S.settings.apartments.map(a=>`<option value="${esc(a.id)}"${S.apt===a.id?' selected':''}>${esc(a.name||'Без названия')}</option>`).join('')}</select>`;
- if(S.tab!=='rashody')h+=`<select id="fL" aria-label="Площадка"><option value="all">Все площадки</option>${S.settings.platforms.map(x=>`<option value="${esc(x.id)}"${S.plat===x.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
+ if(S.tab==='scheta'){}else if(S.tab!=='rashody')h+=`<select id="fL" aria-label="Площадка"><option value="all">Все площадки</option>${S.settings.platforms.map(x=>`<option value="${esc(x.id)}"${S.plat===x.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>`;
  else h+=`<select id="fC" aria-label="Категория"><option value="all">Все категории</option>${[...new Set([...cats(),...S.expenses.map(e=>e.category).filter(Boolean)])].map(c=>`<option${S.cat===c?' selected':''}>${esc(c)}</option>`).join('')}</select>`;
  if(S.tab==='dohody')h+=`<input id="fQ" type="search" placeholder="Поиск по гостю или заметке" value="${esc(S.q)}" aria-label="Поиск">`;
  $('#filters').innerHTML=h;
@@ -281,7 +281,7 @@ function rSettings(){
  if(!S.draft){S.draft=JSON.parse(JSON.stringify(S.settings));S.draft.categories=S.draft.categories.map(c=>({o:c,name:c}))}const d=S.draft,dis=S.canWrite?'':' disabled';
  const usedA=id=>S.bookings.some(b=>b.apt===id)||S.expenses.some(e=>e.apt===id);
  const usedP=id=>S.bookings.some(b=>b.platform===id);
- const usedAcc=id=>S.bookings.some(b=>b.acc===id||b.feeAcc===id)||S.feepay.some(f=>f.acc===id)||S.expenses.some(e=>e.acc===id)||S.transfers.some(t=>t.from===id||t.to===id);
+ const usedAcc=id=>S.bookings.some(b=>b.acc===id||b.feeAcc===id)||S.feepay.some(f=>f.acc===id)||S.owner.some(o=>o.acc===id)||S.loans.some(l=>l.acc===id)||S.loanpay.some(x=>x.acc===id)||S.expenses.some(e=>e.acc===id)||S.transfers.some(t=>t.from===id||t.to===id);
  const NO=' disabled title="Уже используется в записях — удалить нельзя, можно переименовать"';
  return`<div class="toolbar"><h1>Настройки</h1></div><div class="grid2">
  <section class="card"><h2>Квартиры</h2>${d.apartments.map((a,i)=>`<div class="aptrow"><input data-l="apartments" data-i="${i}" data-f="name" value="${esc(a.name)}" placeholder="Например «Чиланзар 2-к»" aria-label="Название квартиры"><button class="btn del" data-rm="apartments" data-i="${i}"${usedA(a.id)?NO:''}>Удалить</button></div>`).join('')}
@@ -322,6 +322,9 @@ function balances(){
  for(const f of S.feepay){const a=B[f.acc];if(a)a.bal-=a.cur==='UZS'?(+f.uzs||0):(+f.usd||0)}
  for(const e of S.expenses){if(e.acc)add(e.acc,-(+e.amount||0),e.currency,rateE(e));else none++}
  for(const t of S.transfers){if(B[t.from])B[t.from].bal-=+t.sent||0;if(B[t.to])B[t.to].bal+=+t.recv||0}
+ for(const o of S.owner){if(B[o.acc])B[o.acc].bal+=(o.kind==='in'?1:-1)*(+o.amount||0)}
+ for(const l of S.loans){if(B[l.acc])B[l.acc].bal+=+l.amount||0}
+ for(const x of S.loanpay){if(B[x.acc])B[x.acc].bal-=+x.paid||0}
  return{B,none}}
 function debt(){const g={};let tot=0;for(const b of S.bookings){if(!aptOk(b.apt)||!owes(b))continue;const k=b.checkOut.slice(0,7),f=calc(b).fee;(g[k]||(g[k]={sum:0,L:[]})).sum+=f;g[k].L.push(b);tot+=f}return{g,tot}}
 function breakEven(p,a){
@@ -351,6 +354,9 @@ function fxEvents(){
  for(const e of S.expenses)if(e.acc&&isU(e.acc)){const a=+e.amount||0;L.push({d:e.date,o:1,out:e.acc,u:e.currency==='UZS'?a:a*rateE(e)})}
  for(const t of S.transfers){if(isU(t.from))L.push({d:t.date,o:1,x:t});else if(isU(t.to))L.push({d:t.date,o:0,in:t.to,u:+t.recv||0,c:+t.sent||0})}
  for(const f of S.feepay)if(isU(f.acc))L.push({d:f.date,o:1,f});
+ for(const o of S.owner)if(isU(o.acc)){const a=+o.amount||0,r=rateOn(o.date);L.push(o.kind==='in'?{d:o.date,o:0,in:o.acc,u:a,c:r?a/r:0}:{d:o.date,o:1,out:o.acc,u:a})}
+ for(const l of S.loans)if(isU(l.acc)){const a=+l.amount||0,r=rateOn(l.date);L.push({d:l.date,o:0,in:l.acc,u:a,c:r?a/r:0})}
+ for(const x of S.loanpay)if(isU(x.acc))L.push({d:x.date,o:1,out:x.acc,u:+x.paid||0});
  L.sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:a.o-b.o);
  const take=(id,u,d)=>{const s=st[id];if(!s)return u/(rateOn(d)||1);const c=u/(avg(s,d)||1);s.u-=u;s.c-=c;if(s.u<=0.5){s.u=Math.max(0,s.u);s.c=0}return c};
  for(const x of L){
@@ -395,13 +401,102 @@ async function delPay(btn){
  if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Точно отменить?';return}
  const id=btn.dataset.fpd;try{for(const b of S.bookings.filter(x=>x.feePayId===id)){const{id:bid,_l,feePaid,feePayId,feeAcc,feeDate,...rest}=b;await db.doc('bookings/'+bid).set({...rest,feePaid:false})}
   await db.doc('feepay/'+id).delete();toast('Оплата отменена — брони снова в долге')}catch(e){fail(e)}}
+function journal(p){
+ const L=[],one=S.apt!=='all';
+ for(const b of S.bookings){if(!aptOk(b.apt)||!inP(b.checkIn,p))continue;const r=rateB(b),a=+b.amount||0;
+  L.push({d:b.checkIn,k:'in',apt:b.apt,acc:b.acc,amt:a,cur:b.currency,u:b.currency==='UZS'?(r?a/r:0):a,t:`Бронь ${plat(b.platform).name} · ${dd(b.checkIn)}–${dd(b.checkOut)}${b.guest?' · '+b.guest:''}`})}
+ for(const e of S.expenses){if((one&&e.apt!==S.apt)||!inP(e.date,p))continue;const c=calcE(e);
+  L.push({d:e.date,k:'exp',apt:e.apt,acc:e.acc,amt:-(+e.amount||0),cur:e.currency,u:-c.u,t:(e.category||'Расход')+(e.note?' · '+e.note:'')})}
+ for(const f of S.feepay){if(!inP(f.date,p))continue;const bs=S.bookings.filter(b=>(f.ids||[]).includes(b.id)),tot=bs.reduce((s,b)=>s+calc(b).fee,0)||1;
+  const acc=accOf(f.acc),paid=acc?.cur==='UZS'?+f.uzs:+f.usd;
+  for(const b of bs){if(!aptOk(b.apt))continue;const k=calc(b).fee/tot;L.push({d:f.date,k:'fee',apt:b.apt,acc:f.acc,amt:-paid*k,cur:acc?.cur||'USD',u:-(+f.usd||0)*k,t:`Комиссия ${plat(b.platform).name} за ${dd(b.checkIn)}–${dd(b.checkOut)}`})}}
+ if(!one){const U=(acc,a,d)=>{const c=accOf(acc)?.cur,r=rateOn(d);return c==='UZS'?(r?a/r:0):a};
+  for(const o of S.owner){if(!inP(o.date,p))continue;const s=o.kind==='in'?1:-1,a=+o.amount||0;L.push({d:o.date,k:o.kind==='in'?'inv':'own',id:o.id,apt:'',acc:o.acc,amt:s*a,cur:accOf(o.acc)?.cur||'USD',u:s*U(o.acc,a,o.date),t:(o.kind==='in'?'Вложение владельца':'Выплата владельцу')+(o.note?' · '+o.note:'')})}
+  for(const l of S.loans){if(!inP(l.date,p))continue;const a=+l.amount||0;L.push({d:l.date,k:'loan',id:l.id,apt:'',acc:l.acc,amt:a,cur:loanCur(l),u:U(l.acc,a,l.date),t:'Заём: '+(l.lender||'')})}
+  for(const x of S.loanpay){if(!inP(x.date,p))continue;const l=S.loans.find(y=>y.id===x.loan),a=+x.paid||0;L.push({d:x.date,k:'lpay',id:x.id,loan:x.loan,apt:'',acc:x.acc,amt:-a,cur:accOf(x.acc)?.cur||'USD',u:-U(x.acc,a,x.date),t:'Возврат займа: '+(l?.lender||'')})}}
+ return L.sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0)}
+function rFlow(){
+ const p=per(),L=journal(p),one=S.apt!=='all';const sum=k=>L.filter(x=>x.k===k).reduce((s,x)=>s+x.u,0);
+ const inc=sum('in'),ex=sum('exp'),fe=sum('fee'),ow=sum('own');
+ const pl=p==='all'?'за всё время':p[0]==='y'?'за '+p.slice(2)+' год':'за '+mLabel(p.slice(2));
+ const K={in:'Поступление',exp:'Расход',fee:'Комиссия',own:'Владельцу',inv:'Вложение',loan:'Заём',lpay:'Возврат займа'};
+ return`<section class="card"><h2>Движение денег ${one?'· '+esc(aptName(S.apt)):'по квартирам'} ${pl}</h2>
+ <div class="chips"><div class="chip"><span>Поступило</span><b class="pos">${usd(inc)}</b></div><div class="chip"><span>Расходы</span><b class="neg">${usd(-ex)}</b></div><div class="chip"><span>Оплачено комиссий</span><b class="neg">${usd(-fe)}</b></div><div class="chip"><span>Осталось от квартир${one?'ы':''}</span><b>${usd(inc+ex+fe)}</b></div>${!one&&ow?`<div class="chip"><span>Выплачено владельцу</span><b>${usd(-ow)}</b></div>`:''}</div>
+ ${L.length?`<div class="scroll"><table class="stack"><thead><tr><th>Дата</th><th>Операция</th>${one?'':'<th>Квартира</th>'}<th>Счёт</th><th class="n">Сумма</th><th class="n">В долларах</th></tr></thead><tbody>${L.map(x=>`<tr${x.k==='own'||x.k==='inv'?` class="click" data-o="${esc(x.id)}" tabindex="0"`:x.k==='loan'?` class="click" data-ln="${esc(x.id)}" tabindex="0"`:x.k==='lpay'?` class="click" data-lp="${esc(x.id)}" data-loan="${esc(x.loan)}" tabindex="0"`:''}><td><b>${dd(x.d)}.${x.d.slice(0,4)}</b></td><td><span class="hint">${K[x.k]}</span><br>${esc(x.t)}</td>${one?'':`<td>${x.apt?esc(aptName(x.apt)):'—'}</td>`}<td>${esc(accOf(x.acc)?.name||'—')}</td><td class="n ${x.amt<0?'neg':'pos'}">${x.amt<0?'−':'+'}${money(Math.abs(x.amt),x.cur)}</td><td class="n">${x.u<0?'−':''}${usd(Math.abs(x.u))}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">За этот период операций нет.</p>'}
+ <p class="hint">Здесь все брони и расходы${one?' этой квартиры':''}, даже без указанного счёта, и оплаченные комиссии по ${one?'её ':''}броням.${one?' Остатки на счетах общие для всех квартир, поэтому для одной квартиры показано только движение денег.':' Займы, вложения и выплаты владельцу видны только здесь — в прибыль и отчёты они не попадают.'}</p></section>`}
+function openO(o){
+ const isNew=!o||!o.id,A=S.settings.accounts;o={date:TODAY,acc:'visa',amount:'',note:'',kind:'out',...(o||{})};const inv=o.kind==='in';cur={kind:'o',id:o.id,isNew,ok:o.kind};
+ $('#dlg').innerHTML=`<h3>${inv?'Вложение владельца':'Выплата владельцу'}</h3><form id="frm" class="f" novalidate>
+ <label>Дата<input type="date" name="date" value="${esc(o.date)}"></label>
+ <label>${inv?'На счёт':'Со счёта'}<select name="acc">${A.map(a=>`<option value="${esc(a.id)}"${a.id===o.acc?' selected':''}>${esc(a.name)} (${a.cur})</option>`).join('')}</select></label>
+ <label>Сумма<input type="number" name="amount" step="0.01" min="0" inputmode="decimal" value="${esc(o.amount)}"></label>
+ <label>Заметка<input name="note" value="${esc(o.note||'')}" placeholder="${inv?'Например: свои деньги на аренду':'Например: дивиденды за ноябрь'}"></label></form>
+ <div class="prev" id="pv"></div><div class="err" id="fe"></div>
+ <div class="acts">${!isNew&&S.canWrite?'<button class="btn del" id="dDel">Удалить</button>':'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Добавить':'Сохранить'}</button>`:''}</div></div>`;
+ $('#ov').classList.add('on');upd()}
+const loanCur=l=>accOf(l.acc)?.cur||l.cur||'USD';
+function loanState(l){const P=S.loanpay.filter(x=>x.loan===l.id).sort((a,b)=>a.date<b.date?-1:1);const back=P.reduce((s,x)=>s+(+x.principal||0),0);return{P,back,left:(+l.amount||0)-back}}
+function openL(l){
+ const isNew=!l,A=S.settings.accounts;l=l||{date:TODAY,lender:'',acc:'cashuzs',amount:'',note:''};cur={kind:'l',id:l.id,isNew};
+ const has=!isNew&&loanState(l).P.length;
+ $('#dlg').innerHTML=`<h3>${isNew?'Новый заём':'Заём'}</h3><form id="frm" class="f" novalidate>
+ <label class="w">У кого взяли<input name="lender" value="${esc(l.lender)}" placeholder="Например: брат, Азиз, банк"></label>
+ <label>Дата<input type="date" name="date" value="${esc(l.date)}"></label>
+ <label>Деньги пришли на<select name="acc"${has?' disabled':''}>${A.map(a=>`<option value="${esc(a.id)}"${a.id===l.acc?' selected':''}>${esc(a.name)} (${a.cur})</option>`).join('')}</select></label>
+ <label>Сумма займа<input type="number" name="amount" step="0.01" min="0" inputmode="decimal" value="${esc(l.amount)}"></label>
+ <label>Заметка<input name="note" value="${esc(l.note||'')}" placeholder="Например: на аренду за декабрь"></label></form>
+ <div class="prev" id="pv"></div><div class="err" id="fe"></div>
+ <div class="acts">${!isNew&&S.canWrite?`<button class="btn del" id="dDel"${has?' disabled title="Сначала удалите возвраты этого займа"':''}>Удалить</button>`:'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Добавить':'Сохранить'}</button>`:''}</div></div>`;
+ $('#ov').classList.add('on');upd()}
+function openLP(loanId,x){
+ const l=S.loans.find(y=>y.id===loanId);if(!l)return;const isNew=!x,A=S.settings.accounts,st=loanState(l),lc=loanCur(l);
+ x=x||{date:TODAY,acc:l.acc,principal:st.left>0?+st.left.toFixed(2):'',paid:'',interest:'',note:''};cur={kind:'lp',id:x.id,isNew,loan:l.id,exp:x.expId||''};
+ $('#dlg').innerHTML=`<h3>Возврат займа · ${esc(l.lender||'')}</h3><p class="hint" style="margin-top:-8px">Осталось вернуть: <b>${money(st.left+(isNew?0:+x.principal||0),lc)}</b></p><form id="frm" class="f" novalidate>
+ <label>Дата<input type="date" name="date" value="${esc(x.date)}"></label>
+ <label>Со счёта<select name="acc">${A.map(a=>`<option value="${esc(a.id)}"${a.id===x.acc?' selected':''}>${esc(a.name)} (${a.cur})</option>`).join('')}</select></label>
+ <label>Вернули долга, ${lc}<input type="number" name="principal" step="0.01" min="0" inputmode="decimal" value="${esc(x.principal)}"></label>
+ <label class="lx">Списано со счёта<input type="number" name="paid" step="0.01" min="0" inputmode="decimal" value="${esc(x.paid)}"></label>
+ <label>Проценты (если есть)<input type="number" name="interest" step="0.01" min="0" inputmode="decimal" value="${esc(x.interest)}" placeholder="0"></label>
+ <label>Заметка<input name="note" value="${esc(x.note||'')}"></label></form>
+ <div class="prev" id="pv"></div><div class="err" id="fe"></div>
+ <div class="acts">${!isNew&&S.canWrite?'<button class="btn del" id="dDel">Удалить</button>':'<span></span>'}<div><button class="btn" id="dCan">Отмена</button>${S.canWrite?`<button class="btn pri" id="dSave">${isNew?'Записать возврат':'Сохранить'}</button>`:''}</div></div>`;
+ $('#ov').classList.add('on');upd()}
+function updLP(src){
+ const F=$('#frm'),v=vals(),l=S.loans.find(y=>y.id===cur.loan),lc=loanCur(l),a=accOf(v.acc),ac=a?.cur||lc,same=ac===lc;
+ F.querySelector('.lx').style.display=same?'none':'';
+ if(!same&&src!=='paid'&&!F.paid.dataset.t){const r=rateOn(v.date||TODAY);F.paid.value=+v.principal&&r?(lc==='USD'?Math.round(+v.principal*r):(+v.principal/r).toFixed(2)):''}
+ const paid=same?+v.principal||0:+F.paid.value||0,int=+v.interest||0;
+ $('#pv').innerHTML=+v.principal?`Со счёта «${esc(a?.name||'')}» спишется <b>${money(paid+int,ac)}</b>: возврат долга ${money(paid,ac)}${int?` + проценты ${money(int,ac)} — проценты попадут в расходы (категория «Проценты по займу»)`:''}. Сам возврат долга в расходы не попадает.`:'Введите сумму возврата.'}
+async function saveLP(){
+ const v=vals(),fe=$('#fe'),l=S.loans.find(y=>y.id===cur.loan),lc=loanCur(l),a=accOf(v.acc),ac=a?.cur||lc,same=ac===lc;
+ const pr=+v.principal,paid=same?pr:+$('#frm').paid.value,int=+v.interest||0;
+ if(!v.date)return fe.textContent='Укажите дату.';if(!(pr>0))return fe.textContent='Укажите сумму возврата.';if(!(paid>0))return fe.textContent='Укажите, сколько списано со счёта.';
+ busy=true;$('#dSave').disabled=true;
+ try{let expId=cur.exp;
+  if(int>0){const ed={date:v.date,apt:'',category:'Проценты по займу',currency:ac,amount:int,rate:null,acc:v.acc,note:(l.lender||'заём')+' — из возврата займа',loanpay:true,updated:Date.now()};
+   if(expId)await db.doc('expenses/'+expId).set(ed);else expId=(await db.collection('expenses').add(ed)).id}
+  else if(expId){await db.doc('expenses/'+expId).delete();expId=''}
+  const doc={date:v.date,loan:l.id,acc:v.acc,principal:pr,paid,interest:int,expId,note:v.note.trim().slice(0,200),updated:Date.now()};
+  if(cur.isNew)await db.collection('loanpay').add(doc);else await db.doc('loanpay/'+cur.id).set(doc);
+  close();toast('Возврат записан')}catch(e){fail(e)}finally{busy=false;const b=$('#dSave');if(b)b.disabled=false}}
+function loansH(){
+ if(!S.loans.length)return`<section class="card"><h2>Займы</h2><p class="hint">Займов нет. Если берёте деньги в долг, внесите их кнопкой «+ Заём»: они пополнят счёт, но не попадут в доходы. Возврат долга тоже не расход — расходом считаются только проценты.</p></section>`;
+ const L=[...S.loans].sort((a,b)=>{const x=loanState(a).left>0.005,y=loanState(b).left>0.005;return x!==y?(x?-1:1):a.date<b.date?1:-1});
+ return`<section class="card"><h2>Займы</h2>${L.map(l=>{const st=loanState(l),lc=loanCur(l),done=st.left<=0.005,pctv=(+l.amount)?Math.min(1,st.back/(+l.amount)):0;
+  return`<div class="be"><div class="top"><span><b class="click" data-ln="${esc(l.id)}" role="button" tabindex="0" style="cursor:pointer;text-decoration:underline">${esc(l.lender||'Без имени')}</b> <span class="hint">· ${dd(l.date)}.${l.date.slice(0,4)} · ${esc(accOf(l.acc)?.name||'—')}${l.note?' · '+esc(l.note):''}</span></span>${done?'<b class="pos">Погашен</b>':`<b class="neg">Осталось ${money(st.left,lc)}</b>`}</div>
+  <div class="track"><i style="width:${pctv*100}%;background:var(--pos)"></i></div><div class="hint">Взяли ${money(+l.amount,lc)} · вернули ${money(st.back,lc)}${st.P.some(x=>+x.interest)?` · проценты: ${st.P.filter(x=>+x.interest).map(x=>money(+x.interest,accOf(x.acc)?.cur)).join(', ')}`:''}</div>
+  ${st.P.length?`<div class="hint" style="margin-top:4px">${st.P.map(x=>`<a href="#scheta" data-lp="${esc(x.id)}" data-loan="${esc(l.id)}">${dd(x.date)}: −${money(+x.principal,lc)}</a>`).join(' · ')}</div>`:''}
+  ${!done&&S.canWrite?`<div class="acts" style="justify-content:flex-start"><button class="btn" data-lpn="${esc(l.id)}">Вернуть часть или всё</button></div>`:''}</div>`}).join('')}
+ <p class="hint">Заём пополняет счёт, но не считается доходом; возврат долга уменьшает счёт, но не считается расходом. Проценты записываются в расходы автоматически.</p></section>`}
 function rAccounts(){
  const{B,none}=balances(),d=debt();const A=Object.values(B);
  const tU=A.reduce((s,a)=>s+(a.cur==='USD'?a.bal:0),0),tZ=A.reduce((s,a)=>s+(a.cur==='UZS'?a.bal:0),0);
- let h=`<div class="toolbar"><h1>Счета</h1>${S.canWrite?'<button class="btn pri" id="addT">+ Перевод</button>':''}</div>
+ let h=`<div class="toolbar"><h1>Счета</h1>${S.canWrite?'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="addL">+ Заём</button><button class="btn" id="addI">+ Вложение</button><button class="btn" id="addO">+ Выплата владельцу</button><button class="btn pri" id="addT">+ Перевод</button></div>':''}</div>
  <div class="acc">${A.map(a=>`<div class="kpi"><span>${esc(a.name)}</span><b class="${a.bal<0?'neg':''}">${money(a.bal,a.cur)}</b>${a.miss?`<em class="warn">${a.miss} зап. без курса</em>`:''}</div>`).join('')}</div>
- <div class="chips" style="margin-top:12px"><div class="chip"><span>Всего в долларах</span><b>${usd(tU)}</b></div><div class="chip"><span>Всего в сумах</span><b>${uzs(tZ)}</b></div>${d.tot?`<div class="chip"><span>Долг по комиссиям</span><b class="neg">${usd(d.tot)}</b></div>`:''}</div>
- <p class="hint">Остаток = начальный остаток (в настройках) + оплаты броней − расходы − оплаченные комиссии ± переводы. ${none?`Записей без счёта: ${none} — они в остатки не попадают; укажите счёт в самой записи.`:''}</p>`;
+ <div class="chips" style="margin-top:12px"><div class="chip"><span>Всего в долларах</span><b>${usd(tU)}</b></div><div class="chip"><span>Всего в сумах</span><b>${uzs(tZ)}</b></div>${d.tot?`<div class="chip"><span>Долг по комиссиям</span><b class="neg">${usd(d.tot)}</b></div>`:''}${(()=>{const o={};for(const l of S.loans){const s=loanState(l);if(s.left>0.005)o[loanCur(l)]=(o[loanCur(l)]||0)+s.left}return Object.entries(o).map(([c,v])=>`<div class="chip"><span>Долг по займам</span><b class="neg">${money(v,c)}</b></div>`).join('')})()}</div>
+ <p class="hint">Остатки — на сегодня, по всем квартирам, фильтр периода на них не влияет. Остаток = начальный остаток (в настройках) + оплаты броней − расходы − оплаченные комиссии ± займы и их возвраты ± вложения и выплаты владельцу ± переводы. ${none?`Записей без счёта: ${none} — они в остатки не попадают; укажите счёт в самой записи.`:''}</p>`;
+ h+=rFlow();
+ h+=loansH();
  const ks=Object.keys(d.g).sort();
  h+=`<section class="card"><h2>Долг по комиссиям</h2>${ks.length?ks.map(k=>`<div class="be"><div class="top"><b>${mLabel(k)}</b><b class="neg">${usd(d.g[k].sum)}</b></div><div class="hint">${d.g[k].L.length} брон. (по дате выезда): ${d.g[k].L.map(b=>esc(aptName(b.apt))+' '+dd(b.checkIn)+'–'+dd(b.checkOut)).join(', ')}</div>${S.canWrite?`<div class="acts" style="justify-content:flex-start"><button class="btn pri" data-pay="${k}">Оплатить комиссию</button></div>`:''}</div>`).join(''):'<p class="hint">Неоплаченных комиссий нет.</p>'}
  <p class="hint">Сюда попадают брони площадок, где в настройках отмечено «комиссию плачу сам позже» (по умолчанию Booking).</p></section>`;
@@ -497,6 +592,9 @@ function vals(){const f=$('#frm');const o={};for(const el of f.elements){if(!el.
 function upd(){
  if(!cur)return;const v=vals();const pv=$('#pv');
  if(cur.kind==='p')return updPay();
+ if(cur.kind==='o'){const a=accOf(v.acc),inv=cur.ok==='in';pv.innerHTML=+v.amount?`${inv?'На счёт':'Со счёта'} «${esc(a?.name||'')}» ${inv?'зачислится':'спишется'} <b>${money(+v.amount,a?.cur)}</b>. В ${inv?'доходы':'расходы'}, прибыль и отчёты это не попадает.`:'Введите сумму.';return}
+ if(cur.kind==='lp')return updLP();
+ if(cur.kind==='l'){const a=accOf(v.acc);pv.innerHTML=+v.amount?`На счёт «${esc(a?.name||'')}» зачислится <b>${money(+v.amount,a?.cur)}</b> — это долг, в доходы не попадает.`:'Введите сумму займа.';return}
  if(cur.kind==='t'){const f=accOf(v.from),t=accOf(v.to);pv.innerHTML=v.from===v.to?'Выберите разные счета.':(+v.sent&&+v.recv&&f?.cur===t?.cur?`Комиссия за перевод: <b>${money(+v.sent-+v.recv,f.cur)}</b> (${((1-(+v.recv)/(+v.sent))*100).toFixed(1)}%)`:'Введите обе суммы.');return}
  const rd=cur.kind==='b'?v.checkIn:v.date,ar=rateOn(rd||TODAY);
  $('#rh').textContent=+v.rate?'Курс введён вручную — авто-курс из вкладки «Курсы» для этой записи не используется.':ar?`Пусто — возьмём курс из вкладки «Курсы» на ${dd(rd)}: ${ar.toLocaleString('ru-RU')} сум.`:'Курсов ещё нет: введите курс здесь или добавьте его во вкладке «Курсы».';
@@ -523,7 +621,9 @@ function openE(e){
 let busy=false;
 async function save(){
  if(busy||!cur||!db)return;const v=vals();const fe=$('#fe');let doc,col;
- if(cur.kind==='t'){const sent=+v.sent,recv=+v.recv;if(!v.date)return fe.textContent='Укажите дату.';if(v.from===v.to)return fe.textContent='Выберите разные счета.';if(!(sent>0)||!(recv>0))return fe.textContent='Укажите обе суммы больше нуля.';
+ if(cur.kind==='o'){if(!v.date)return fe.textContent='Укажите дату.';if(!(+v.amount>0))return fe.textContent='Укажите сумму больше нуля.';doc={date:v.date,acc:v.acc,amount:+v.amount,kind:cur.ok==='in'?'in':'out',note:v.note.trim().slice(0,200),updated:Date.now()};col='owner'}
+ else if(cur.kind==='l'){if(!v.date)return fe.textContent='Укажите дату.';if(!(+v.amount>0))return fe.textContent='Укажите сумму займа.';const o0=S.loans.find(x=>x.id===cur.id);doc={date:v.date,lender:v.lender.trim().slice(0,80),acc:v.acc||o0?.acc,cur:accOf(v.acc||o0?.acc)?.cur||'USD',amount:+v.amount,note:v.note.trim().slice(0,200),updated:Date.now()};col='loans'}
+ else if(cur.kind==='t'){const sent=+v.sent,recv=+v.recv;if(!v.date)return fe.textContent='Укажите дату.';if(v.from===v.to)return fe.textContent='Выберите разные счета.';if(!(sent>0)||!(recv>0))return fe.textContent='Укажите обе суммы больше нуля.';
   doc={date:v.date,from:v.from,to:v.to,sent,recv,note:v.note.trim().slice(0,200),updated:Date.now()};col='transfers'}
  else{
  const amt=+v.amount,rate=+v.rate>0?+v.rate:null;
@@ -540,7 +640,8 @@ async function save(){
 }
 async function del(btn){
  if(!btn.dataset.sure){btn.dataset.sure=1;btn.textContent='Точно удалить?';return}
- try{await db.doc(({b:'bookings/',e:'expenses/',t:'transfers/'})[cur.kind]+cur.id).delete();close();toast('Удалено')}catch(e){fail(e)}
+ if(cur.kind==='lp'){try{if(cur.exp)await db.doc('expenses/'+cur.exp).delete();await db.doc('loanpay/'+cur.id).delete();close();toast('Возврат удалён')}catch(e){fail(e)}return}
+ try{await db.doc(({b:'bookings/',e:'expenses/',t:'transfers/',o:'owner/',l:'loans/'})[cur.kind]+cur.id).delete();close();toast('Удалено')}catch(e){fail(e)}
 }
 function csv(rows){return rows.map(r=>r.map(x=>{const s=String(x??'');return/[",;\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\n')}
 async function copy(t){try{await navigator.clipboard.writeText(t);toast('Скопировано — вставьте в Excel или Google Таблицы')}catch(e){toast('Браузер не дал скопировать')}}
@@ -557,10 +658,11 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.name==='currency'&&cur?.kind==='e'&&cur.isNew){const a=accOf(F.acc.value);if(a&&a.cur!==t.value){const m=S.settings.accounts.find(x=>x.cur===t.value&&/нал|cash/i.test(x.name+x.id))||S.settings.accounts.find(x=>x.cur===t.value);if(m)F.acc.value=m.id}}upd()}});
 document.addEventListener('input',e=>{const t=e.target;
  if(t.id==='fQ'){S.q=t.value;const pos=t.selectionStart;render();const n=$('#fQ');if(n){n.focus();n.setSelectionRange(pos,pos)}}
- else if(t.closest('#frm')){if(cur?.kind==='p'&&['usd','rate','uzs'].includes(t.name)){t.dataset.t=1;if(t.name==='rate')$('#frm').uzs.dataset.t='';updPay(t.name)}else upd();$('#fe').textContent=''}
+ else if(t.closest('#frm')){if(cur?.kind==='lp'&&t.name==='paid'){t.dataset.t=1;updLP('paid')}else if(cur?.kind==='p'&&['usd','rate','uzs'].includes(t.name)){t.dataset.t=1;if(t.name==='rate')$('#frm').uzs.dataset.t='';updPay(t.name)}else upd();$('#fe').textContent=''}
  else if(t.dataset.l){const L=S.draft[t.dataset.l],i=+t.dataset.i;if(t.dataset.f)L[i][t.dataset.f]=t.type==='checkbox'?t.checked:t.value;else L[i]=t.value;S.dirty=true}});
 document.addEventListener('click',e=>{
- if(e.target.closest('#ov')){if(e.target.id==='ov')close();else{const b=e.target.closest('button');if(!b)return;if(b.id==='dCan')close();else if(b.id==='dSave')(cur?.kind==='p'?savePay():save());else if(b.id==='dDel')del(b)}return}
+ if(e.target.closest('#ov')){if(e.target.id==='ov')close();else{const b=e.target.closest('button');if(!b)return;if(b.id==='dCan')close();else if(b.id==='dSave')(cur?.kind==='p'?savePay():cur?.kind==='lp'?saveLP():save());else if(b.id==='dDel')del(b)}return}
+ const lk=e.target.closest('[data-lp],[data-ln]');if(lk&&!e.target.closest('#ov')){e.preventDefault();if(lk.dataset.lp){const x=S.loanpay.find(y=>y.id===lk.dataset.lp);if(x)openLP(x.loan,x)}else{const l=S.loans.find(y=>y.id===lk.dataset.ln);if(l)openL(l)}return}
  const t=e.target.closest('button,tr.click');if(!t)return;
  if(t.classList.contains('col')){S.period='m:'+t.dataset.m;store.set('period',S.period);render();return}
  if(t.dataset.b){openB(S.bookings.find(x=>x.id===t.dataset.b));return}
@@ -569,6 +671,11 @@ document.addEventListener('click',e=>{
  if(t.dataset.pay){openPay(t.dataset.pay);return}
  if(t.dataset.fpd){delPay(t);return}
  if(t.id==='addT'){openT();return}
+ if(t.id==='addO'){openO();return}
+ if(t.id==='addI'){openO({kind:'in'});return}
+ if(t.id==='addL'){openL();return}
+ if(t.dataset.lpn){openLP(t.dataset.lpn);return}
+ if(t.dataset.o&&t.tagName==='TR'){openO(S.owner.find(x=>x.id===t.dataset.o));return}
  if(t.dataset.t&&t.tagName==='TR'){openT(S.transfers.find(x=>x.id===t.dataset.t));return}
  if(t.dataset.e){openE(S.expenses.find(x=>x.id===t.dataset.e));return}
  if(t.id==='addB')openB();else if(t.id==='addE')openE();
@@ -582,7 +689,7 @@ document.addEventListener('click',e=>{
  else if(t.dataset.rd)delRate(t);
  else if(t.id==='sReset'){S.draft=null;S.dirty=false;render()}
  else if(t.id==='sSave')saveSettings()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close();if(e.key==='Enter'){const r=e.target.closest?.('tr.click');if(r)r.click();else if(e.target.closest?.('#frm')&&e.target.tagName==='INPUT'){e.preventDefault();cur?.kind==='p'?savePay():save()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&cur)close();if(e.key==='Enter'){const r=e.target.closest?.('tr.click');if(r)r.click();else if(e.target.closest?.('#frm')&&e.target.tagName==='INPUT'){e.preventDefault();cur?.kind==='p'?savePay():cur?.kind==='lp'?saveLP():save()}}});
 async function saveSettings(){
  const d=S.draft,err=$('#sErr'),old=S.settings;
  const ap=d.apartments.map(a=>({id:a.id,name:String(a.name||'').trim().slice(0,60)}));
@@ -634,6 +741,9 @@ db.doc('settings/main').onSnapshot(s=>{S.settings=norm(s.exists?s.data():null);r
 db.collection('bookings').onSnapshot(s=>{S.bookings=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('expenses').onSnapshot(s=>{S.expenses=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('transfers').onSnapshot(s=>{S.transfers=s.docs.map(d=>({...d.data(),id:d.id}));render()});
+db.collection('loans').onSnapshot(s=>{S.loans=s.docs.map(d=>({...d.data(),id:d.id}));render()});
+db.collection('loanpay').onSnapshot(s=>{S.loanpay=s.docs.map(d=>({...d.data(),id:d.id}));render()});
+db.collection('owner').onSnapshot(s=>{S.owner=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('feepay').onSnapshot(s=>{S.feepay=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('rates').onSnapshot(s=>{S.rates=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.date&&+r.rate>0).sort((a,b)=>a.date<b.date?-1:1);render()});
 

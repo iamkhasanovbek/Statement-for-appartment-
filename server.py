@@ -30,7 +30,7 @@ PORT = int(ENV.get('PORT') or 8765)
 HOST = ENV.get('HOST') or ('0.0.0.0' if os.environ.get('PORT') else '127.0.0.1')
 ALLOW_SIGNUP = (ENV.get('ALLOW_SIGNUP') or 'true').lower() != 'false'
 SESSION_DAYS = 30
-COLLECTIONS = {'settings', 'bookings', 'expenses', 'rates', 'transfers', 'feepay'}
+COLLECTIONS = {'settings', 'bookings', 'expenses', 'rates', 'transfers', 'feepay', 'owner', 'loans', 'loanpay'}
 MAX_BODY = 256 * 1024
 
 if not URL or not TOKEN:
