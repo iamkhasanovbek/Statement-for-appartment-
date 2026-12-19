@@ -744,9 +744,10 @@ async function delRate(btn){
 
 /* ---------- data: свой сервер (Turso) ---------- */
 async function req(method,url,data){
+ const ep=url;url='/api?p='+encodeURIComponent(url.replace(/^\/api/,''));
  let r;try{r=await fetch(url,{method,credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined})}catch(e){throw{code:'net',message:'нет связи с сервером'}}
  const j=await r.json().catch(()=>({}));
- if(r.status===401&&!url.includes('/login')&&!url.includes('/register')){showAuth();throw{code:'auth',message:'нужно войти'}}
+ if(r.status===401&&!ep.includes('/login')&&!ep.includes('/register')){showAuth();throw{code:'auth',message:'нужно войти'}}
  if(!r.ok)throw{code:'http',message:j.error||('ошибка '+r.status)};return j}
 function makeDb(){
  const cache={},subs=[];

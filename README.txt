@@ -1,26 +1,26 @@
-Мои квартиры — учёт посуточной аренды (Render + Turso)
+Мои квартиры — учёт для гостиниц и посуточной аренды
 
 Файлы:
-  index.html — приложение: экран входа/регистрации и все вкладки
-  server.py  — сервер на Python (только стандартная библиотека): регистрация, вход, данные в Turso
+  index.html      — приложение (экран входа и все вкладки)
+  api/index.py    — сервер: регистрация, вход, данные в Turso (на Vercel это функция /api)
+  server.py       — запуск того же сервера на Render или на своём компьютере
+  vercel.json, .vercelignore — настройки для Vercel
 
-Как работает вход:
-  - Каждый регистрируется по email и паролю. У каждого пользователя свои данные.
-  - Пароли хранятся в виде хэша (scrypt). Сессия — в cookie на 30 дней.
-  - 10 неудачных попыток входа за 15 минут — вход временно блокируется.
-  - Сменить пароль: «Настройки» → «Аккаунт».
-  - Первый зарегистрированный пользователь получает все данные, которые были
-    в базе до этого (таблица docs). Сама таблица docs не удаляется — это резервная копия.
+База данных: Turso. Нужны переменные окружения:
+  TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
+  ALLOW_SIGNUP=false — закрыть регистрацию новых пользователей (по умолчанию открыта)
 
-Переменные окружения на Render (Environment):
-  TURSO_DATABASE_URL  — уже есть
-  TURSO_AUTH_TOKEN    — уже есть
-  ALLOW_SIGNUP=false  — добавьте, когда все нужные люди зарегистрируются (закрывает регистрацию)
-  APP_PASSWORD, VIEW_PASSWORD — больше не используются, их можно удалить
+=== Vercel ===
+1. vercel.com → Add New → Project → Import репозитория из GitHub.
+2. Framework Preset: Other. Build Command и Output Directory оставить пустыми.
+3. Environment Variables: TURSO_DATABASE_URL, TURSO_AUTH_TOKEN (те же, что на Render).
+4. Deploy. Сайт откроется на адресе вида имя.vercel.app.
+5. Свой домен: Project → Settings → Domains → Add → ввести домен →
+   добавить у регистратора DNS-записи, которые покажет Vercel.
 
-Start Command на Render: python server.py (как и раньше)
+=== Render (если ещё используется) ===
+Start Command: python server.py
 
-Таблицы в Turso создаются сами: users, sessions, user_docs.
-
-Локальный запуск: положите рядом файл .env с TURSO_DATABASE_URL и TURSO_AUTH_TOKEN,
-выполните python server.py и откройте http://localhost:8765
+=== Локально ===
+Файл .env рядом с server.py с TURSO_DATABASE_URL и TURSO_AUTH_TOKEN,
+затем python server.py и открыть http://localhost:8765
