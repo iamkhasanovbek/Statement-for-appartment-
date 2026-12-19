@@ -110,7 +110,16 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg2)}
 .chk input{width:22px;height:22px;min-height:0;accent-color:var(--acc)}
 .warn{color:var(--neg);font-weight:700}
 .auth{position:fixed;inset:0;z-index:40;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px;overflow-y:auto}
-.auth.on{display:flex}.auth .box{width:min(400px,100%)}.auth h1{font-size:32px;line-height:1.1;margin:18px 0 6px}
+.auth.on{display:flex}body.locked{overflow:hidden}.auth{align-items:flex-start}.auth .wrap2{width:min(1080px,100%);display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,400px);gap:clamp(24px,5vw,64px);align-items:start;margin:auto 0;padding:clamp(8px,3vh,40px) 0}
+.auth .box{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:24px;position:sticky;top:20px}
+.auth h1{font-size:clamp(30px,4vw,44px);line-height:1.08;margin:16px 0 10px;text-wrap:balance}.auth h2{font-size:20px;margin:0 0 4px}
+.about .lead{font-size:18px;color:var(--mut);margin:0 0 22px;max-width:60ch}
+.feats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0 0 20px;padding:0;list-style:none}
+.feats li{background:var(--bg2);border-radius:16px;padding:14px 16px}.feats b{display:block;margin-bottom:2px}.feats span{color:var(--mut);font-size:14px;line-height:1.45;display:block}
+.who2{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}.who2 span{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:14px;font-weight:600}
+.safe{font-size:14px;color:var(--mut);border-top:1px solid var(--line);padding-top:14px;margin:0}
+@media(max-width:860px){.auth .wrap2{grid-template-columns:minmax(0,1fr)}.auth .box{position:static;order:-1}.about h1{font-size:28px}}
+@media(max-width:520px){.feats{grid-template-columns:minmax(0,1fr)}}
 .auth form{display:flex;flex-direction:column;gap:12px;margin-top:20px}.auth label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600;color:var(--mut)}
 .auth .seg{margin-top:18px}.who{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}.who .btn{min-height:36px;padding:0 12px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}.f{grid-template-columns:minmax(0,1fr)}.chart{height:200px}.col small{font-size:11px}.hbar{grid-template-columns:minmax(0,6em) minmax(0,1fr) auto}}
@@ -125,15 +134,31 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg2)}
  <div class="filters" id="filters"></div>
 </div></header>
 <main class="wrap"><div id="msg"></div><div id="view"><p class="empty">Загрузка…</p></div></main>
-<div class="auth" id="auth"><div class="box">
- <svg viewBox="0 0 32 32" width="48" height="48" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><path d="M8 16.5 16 9l8 7.5V24a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#fff"/></svg>
- <h1>Мои квартиры</h1><p class="hint" style="font-size:16px">Учёт посуточной аренды: доходы, расходы, загрузка и прибыль.</p>
+<div class="auth" id="auth"><div class="wrap2">
+ <section class="about" aria-labelledby="abouth">
+  <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><path d="M8 16.5 16 9l8 7.5V24a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#fff"/></svg>
+  <h1 id="abouth">Учёт для гостиниц и посуточной аренды</h1>
+  <p class="lead">Система, которая ведёт брони, деньги и аналитику по каждому номеру и квартире. Видно, сколько вы реально зарабатываете после всех комиссий, расходов и обмена валют.</p>
+  <div class="who2" aria-label="Для кого"><span>Мини-гостиницы</span><span>Гостевые дома</span><span>Хостелы</span><span>Посуточная сдача квартир</span><span>Субаренда</span></div>
+  <ul class="feats">
+   <li><b>Брони со всех площадок</b><span>Airbnb, Booking, гости с улицы и любые свои площадки — с комиссией каждой.</span></li>
+   <li><b>Календарь занятости</b><span>Шахматка по номерам и квартирам, предупреждение о пересечении броней.</span></li>
+   <li><b>Доходы, расходы, прибыль</b><span>Аренда, коммуналка, уборка — по категориям. Прибыль и окупаемость каждой квартиры.</span></li>
+   <li><b>Сумы и доллары</b><span>Курс на каждую дату, пересчёт автоматически, курсовая разница при обмене.</span></li>
+   <li><b>Счета и кошельки</b><span>Payoneer, карты, наличные — остатки, переводы, вывод с комиссией.</span></li>
+   <li><b>Долги и займы</b><span>Неоплаченные комиссии Booking, займы с возвратами и процентами, выплаты владельцу.</span></li>
+  </ul>
+  <p class="safe">Данные каждого пользователя видны только ему. Пароли хранятся в зашифрованном виде, вход защищён от подбора.</p>
+ </section>
+ <div class="box">
+ <h2>Вход в систему</h2><p class="hint" style="margin:0">Войдите или создайте аккаунт за минуту.</p>
+ 
  <div class="seg" id="amode"><label><input type="radio" name="am" value="login" checked><span>Вход</span></label><label><input type="radio" name="am" value="register"><span>Регистрация</span></label></div>
  <form id="aform" novalidate><label>Email<input type="email" name="email" autocomplete="username" required></label>
  <label>Пароль<input type="password" name="password" autocomplete="current-password" required minlength="8"></label>
  <label id="a2" style="display:none">Повторите пароль<input type="password" name="password2" autocomplete="new-password"></label>
  <div class="err" id="aerr" role="alert"></div><button class="btn pri" id="abtn" type="submit">Войти</button></form>
-</div></div>
+</div></div></div>
 <div class="ov" id="ov"><div class="dlg" role="dialog" aria-modal="true" id="dlg"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <script>
@@ -747,10 +772,10 @@ db.collection('owner').onSnapshot(s=>{S.owner=s.docs.map(d=>({...d.data(),id:d.i
 db.collection('feepay').onSnapshot(s=>{S.feepay=s.docs.map(d=>({...d.data(),id:d.id}));render()});
 db.collection('rates').onSnapshot(s=>{S.rates=s.docs.map(d=>({...d.data(),id:d.id})).filter(r=>r.date&&+r.rate>0).sort((a,b)=>a.date<b.date?-1:1);render()});
 
-function showAuth(){$('#auth').classList.add('on');setTimeout(()=>$('#aform').email.focus(),50)}
+function showAuth(){$('#auth').classList.add('on');document.body.classList.add('locked');setTimeout(()=>$('#aform').email.focus(),50)}
 function setWho(){$('#who').innerHTML=S.email?`<span>${esc(S.email)}</span><button class="btn" id="logout">Выйти</button>`:''}
 async function start(){
- try{const me=await req('GET','/api/me');S.email=me.email;setWho();$('#auth').classList.remove('on');note('');await db.load()}
+ try{const me=await req('GET','/api/me');S.email=me.email;setWho();$('#auth').classList.remove('on');document.body.classList.remove('locked');note('');await db.load()}
  catch(e){if(e.code!=='auth')note('Не удалось связаться с сервером: '+e.message+'. Обновите страницу.')}}
 async function logout(){try{await req('POST','/api/logout',{})}catch(e){}location.reload()}
 async function changePw(){const f=$('#pwf'),er=$('#pwe');try{await req('POST','/api/password',{old:f.old.value,password:f.password.value});f.reset();er.textContent='';toast('Пароль изменён')}catch(e){er.textContent=e.message}}
