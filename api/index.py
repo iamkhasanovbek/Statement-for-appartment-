@@ -34,8 +34,7 @@ SESSION_DAYS = 30
 COLLECTIONS = {'settings', 'bookings', 'expenses', 'rates', 'transfers', 'feepay', 'owner', 'loans', 'loanpay'}
 MAX_BODY = 256 * 1024
 
-if not URL or not TOKEN:
-    raise RuntimeError('Заполните TURSO_DATABASE_URL и TURSO_AUTH_TOKEN (в Environment Variables на Vercel/Render или в файле .env)')
+ENV_ERROR = '' if (URL and TOKEN) else 'На сервере не заданы TURSO_DATABASE_URL и TURSO_AUTH_TOKEN. Добавьте их в Environment Variables (Vercel: Settings → Environment Variables) и сделайте Redeploy.'
 
 # ---------- Turso (HTTP API) ----------
 def arg(v):
@@ -66,12 +65,22 @@ def turso(stmts):
 def q(sql, *args):
     return turso([(sql, list(args))])[0]
 
-turso([
-    ('CREATE TABLE IF NOT EXISTS docs (col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (col, id))', []),
-    ('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pass TEXT NOT NULL, created INTEGER NOT NULL)', []),
-    ('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)', []),
-    ('CREATE TABLE IF NOT EXISTS user_docs (user_id TEXT NOT NULL, col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, col, id))', []),
-])
+_ready = False
+def ensure_db():
+    """Создаёт таблицы один раз на запуск. Ошибку не прячет — её увидит пользователь."""
+    global _ready
+    if _ready: return
+    if ENV_ERROR: raise BadRequest(500, ENV_ERROR)
+    try:
+        turso([
+            ('CREATE TABLE IF NOT EXISTS docs (col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (col, id))', []),
+            ('CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, pass TEXT NOT NULL, created INTEGER NOT NULL)', []),
+            ('CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires INTEGER NOT NULL)', []),
+            ('CREATE TABLE IF NOT EXISTS user_docs (user_id TEXT NOT NULL, col TEXT NOT NULL, id TEXT NOT NULL, data TEXT NOT NULL, updated INTEGER NOT NULL, PRIMARY KEY (user_id, col, id))', []),
+        ])
+    except Exception as e:
+        raise BadRequest(500, 'Нет связи с базой Turso: %s. Проверьте TURSO_DATABASE_URL и TURSO_AUTH_TOKEN.' % str(e)[:200])
+    _ready = True
 
 # ---------- пароли, сессии, лимиты ----------
 def hash_pass(pw):
@@ -197,6 +206,12 @@ class H(BaseHTTPRequestHandler):
 
     def api(self, m, p):
         now = int(time.time() * 1000)
+        if p == '/api/health':
+            info = {'env': not ENV_ERROR, 'db': False}
+            try: ensure_db(); info['db'] = True
+            except BadRequest as e: info['error'] = str(e)
+            return self.send_json(info, 200 if info['db'] else 500)
+        ensure_db()
         if p == '/api/register' and m == 'POST':
             if not ALLOW_SIGNUP: return self.send_json({'error': 'Регистрация закрыта. Обратитесь к владельцу.'}, 403)
             if limited('r:' + self.ip()): return self.send_json({'error': 'Слишком много попыток. Подождите 15 минут.'}, 429)

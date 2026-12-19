@@ -124,7 +124,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg2)}
 .auth .seg{margin-top:18px}.who{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mut)}.who .btn{min-height:36px;padding:0 12px}
 @media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut);font-size:13px}.stack td:empty{display:none}.f{grid-template-columns:minmax(0,1fr)}.chart{height:200px}.col small{font-size:11px}.hbar{grid-template-columns:minmax(0,6em) minmax(0,1fr) auto}}
 @media(prefers-reduced-motion:reduce){.bars i{transition:none}}
-</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body class="locked">
 <header><div class="wrap">
  <div class="row1">
   <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><path d="M8 16.5 16 9l8 7.5V24a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#fff"/></svg>Мои квартиры</div>
@@ -134,7 +134,7 @@ tr.click{cursor:pointer}tr.click:hover td{background:var(--bg2)}
  <div class="filters" id="filters"></div>
 </div></header>
 <main class="wrap"><div id="msg"></div><div id="view"><p class="empty">Загрузка…</p></div></main>
-<div class="auth" id="auth"><div class="wrap2">
+<div class="auth on" id="auth"><div class="wrap2">
  <section class="about" aria-labelledby="abouth">
   <svg viewBox="0 0 32 32" width="44" height="44" aria-hidden="true"><rect width="32" height="32" rx="9" fill="var(--acc)"/><path d="M8 16.5 16 9l8 7.5V24a1 1 0 0 1-1 1h-4.5v-5h-5v5H9a1 1 0 0 1-1-1z" fill="#fff"/></svg>
   <h1 id="abouth">Учёт для гостиниц и посуточной аренды</h1>
@@ -746,9 +746,10 @@ async function delRate(btn){
 async function req(method,url,data){
  const ep=url;url='/api?p='+encodeURIComponent(url.replace(/^\/api/,''));
  let r;try{r=await fetch(url,{method,credentials:'same-origin',headers:data?{'Content-Type':'application/json'}:{},body:data?JSON.stringify(data):undefined})}catch(e){throw{code:'net',message:'нет связи с сервером'}}
- const j=await r.json().catch(()=>({}));
+ const isJ=(r.headers.get('content-type')||'').includes('application/json');const j=isJ?await r.json().catch(()=>({})):{};
+ if(!isJ)throw{code:'http',message:'сервер приложения не отвечает (ответ '+r.status+' не от API) — проверьте развёртывание'};
  if(r.status===401&&!ep.includes('/login')&&!ep.includes('/register')){showAuth();throw{code:'auth',message:'нужно войти'}}
- if(!r.ok)throw{code:'http',message:j.error||('ошибка '+r.status)};return j}
+ if(!r.ok)throw{code:'http',message:j.error||(r.status===404?'сервер приложения не найден (ошибка 404) — проверьте развёртывание':'ошибка '+r.status)};return j}
 function makeDb(){
  const cache={},subs=[];
  const emit=()=>{for(const s of subs){if(s.id){const d=cache[s.col]?.[s.id];s.cb({id:s.id,exists:!!d,data:()=>d,metadata:{fromCache:false,hasPendingWrites:false}})}
@@ -776,8 +777,8 @@ db.collection('rates').onSnapshot(s=>{S.rates=s.docs.map(d=>({...d.data(),id:d.i
 function showAuth(){$('#auth').classList.add('on');document.body.classList.add('locked');setTimeout(()=>$('#aform').email.focus(),50)}
 function setWho(){$('#who').innerHTML=S.email?`<span>${esc(S.email)}</span><button class="btn" id="logout">Выйти</button>`:''}
 async function start(){
- try{const me=await req('GET','/api/me');S.email=me.email;setWho();$('#auth').classList.remove('on');document.body.classList.remove('locked');note('');await db.load()}
- catch(e){if(e.code!=='auth')note('Не удалось связаться с сервером: '+e.message+'. Обновите страницу.')}}
+ try{const me=await req('GET','/api/me');if(!me.email)throw{code:'http',message:'сервер не подтвердил вход'};S.email=me.email;setWho();$('#auth').classList.remove('on');document.body.classList.remove('locked');note('');await db.load()}
+ catch(e){if(e.code!=='auth'){showAuth();$('#aerr').textContent='Сервер не отвечает: '+e.message+'. Данные сейчас не сохраняются — обновите страницу позже.'}}}
 async function logout(){try{await req('POST','/api/logout',{})}catch(e){}location.reload()}
 async function changePw(){const f=$('#pwf'),er=$('#pwe');try{await req('POST','/api/password',{old:f.old.value,password:f.password.value});f.reset();er.textContent='';toast('Пароль изменён')}catch(e){er.textContent=e.message}}
 document.addEventListener('change',e=>{if(e.target.name==='am'){const reg=e.target.value==='register';$('#a2').style.display=reg?'':'none';$('#abtn').textContent=reg?'Зарегистрироваться':'Войти';$('#aform').password.autocomplete=reg?'new-password':'current-password';$('#aerr').textContent=''}});
